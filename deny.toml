@@ -49,6 +49,27 @@ ignore = [
     { id = "RUSTSEC-2026-0150", reason = "audiopus_sys (unmaintained): the opus voice codec FFI" },
     { id = "RUSTSEC-2026-0194", reason = "quick-xml DoS: four parent-pinned versions < 0.41; clears as parents bump" },
     { id = "RUSTSEC-2026-0195", reason = "quick-xml DoS: four parent-pinned versions < 0.41; clears as parents bump" },
+    # Fork (realycracked/FancyMumble), December 2026. Everything that a
+    # semver-compatible `cargo update` could fix was updated instead
+    # (cookie, quinn-*, rustls, rustls-webpki, serde_json, url, webpki-roots,
+    # webpki-root-certs, zstd*, async-executor, pin-project-lite). What is
+    # left is pinned by a parent crate; each entry says why it is not
+    # reachable or not exploitable here.
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 timing: only via webrtc-dtls/p256 in the screenshare DTLS stack; clears when webrtc moves to crypto-bigint 0.7" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1 AVX-512 backend: compiled only on nightly (backend/mod.rs cfg nightly); release builds use stable Rust" },
+    { id = "RUSTSEC-2026-0367", reason = "zip 4.x via tauri-plugin-updater 2.10.1 (latest): only signature-verified update archives are ever extracted" },
+    { id = "RUSTSEC-2026-0368", reason = "zip 4.x via tauri-plugin-updater 2.10.1 (latest): only signature-verified update archives are ever extracted" },
+    { id = "RUSTSEC-2026-0369", reason = "zip 4.x via tauri-plugin-updater 2.10.1 (latest): only signature-verified update archives are ever extracted" },
+    { id = "RUSTSEC-2026-0429", reason = "zip 4.x via tauri-plugin-updater 2.10.1 (latest): only signature-verified update archives are ever extracted" },
+    { id = "RUSTSEC-2026-0545", reason = "zip 4.x via tauri-plugin-updater 2.10.1 (latest): only signature-verified update archives are ever extracted" },
+    { id = "RUSTSEC-2026-0548", reason = "zip 4.x via tauri-plugin-updater 2.10.1 (latest): only signature-verified update archives are ever extracted" },
+    { id = "RUSTSEC-2026-0386", reason = "tokio AsyncFd I/O-safety (unsound API, not a vulnerability): no tokio release fixes it yet" },
+    { id = "RUSTSEC-2026-0319", reason = "anymap2 (unmaintained): transitive, no known vulnerability" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono (unmaintained): direct + transitive, no known vulnerability; migrate to jiff later" },
+    { id = "RUSTSEC-2026-0441", reason = "pin-utils (unmaintained): via hyper, no known vulnerability" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names (unmaintained as a standalone crate): via zbus/ashpd (Linux portals)" },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant (unmaintained as a standalone crate): via zbus/ashpd (Linux portals)" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive (unmaintained as a standalone crate): via zbus/ashpd (Linux portals)" },
 ]
 
 # ---------------------------------------------------------------------------
