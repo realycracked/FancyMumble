@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# Sauvegarde du serveur vocal Starling.
+# Sauvegarde du serveur vocal (mumble-server, l'image officielle de Mumble).
 #
-# Ce qui est sauvegardé : TOUT le volume de données de Starling, c'est-à-dire
-#   - les bases SQLite (un fichier .db par service : comptes, salons, droits,
-#     bannissements, historique du chat...),
-#   - le certificat et la clé du serveur (cert.pem, key.pem) : c'est l'identité
-#     du serveur pour tous les clients,
-#   - les clés internes (*.key) et les fichiers partagés (dossier files/).
+# Ce qui est sauvegardé : la base SQLite du serveur, /data/mumble-server.sqlite.
+# Elle contient TOUT ce qui compte : comptes enregistrés, salons, droits (ACL),
+# bannissements, réglages changés depuis le client, ET le certificat + la clé
+# du serveur (son identité pour tous les clients).
 #
-# Comment : le serveur est arrêté quelques secondes, le temps de la copie, puis
-# relancé. Copier une base SQLite pendant qu'elle travaille peut donner une
-# copie abîmée ; à l'arrêt, la copie est sûre.
+# Comment : copie « à chaud » avec la commande .backup de SQLite, faite à
+# l'intérieur du conteneur (l'image contient l'outil sqlite3). Le serveur
+# continue de tourner : personne n'est déconnecté. La copie est ensuite
+# vérifiée (intégrité de la base, présence du certificat et de la clé).
 #
-# Résultat : une archive datée, starling-AAAA-MM-JJ_HHMMSS.tar.gz, dans
-# ~/sauvegardes-starling. Les archives de plus de 14 jours sont effacées.
+# Résultat : une archive datée, mumble-AAAA-MM-JJ_HHMMSS.tar.gz, dans
+# ~/sauvegardes-mumble. Les archives de plus de 14 jours sont effacées.
 #
 # Usage :
 #   ./sauvegarde.sh               faire une sauvegarde maintenant
@@ -21,10 +20,10 @@
 #
 # Tous les jours à 5 h du matin (ligne à ajouter avec « crontab -e »,
 # en adaptant le chemin) :
-#   0 5 * * * /home/ubuntu/fancy-mumble/deploiement/sauvegarde.sh >> /home/ubuntu/sauvegarde-starling.log 2>&1
+#   0 5 * * * /home/ubuntu/fancy-mumble/deploiement/sauvegarde.sh >> /home/ubuntu/sauvegarde-mumble.log 2>&1
 #
 # Réglages possibles (variables d'environnement) :
-#   DOSSIER_SAUVEGARDES   où ranger les archives (défaut : ~/sauvegardes-starling)
+#   DOSSIER_SAUVEGARDES   où ranger les archives (défaut : ~/sauvegardes-mumble)
 #   JOURS_GARDES          nombre de jours gardés (défaut : 14)
 set -euo pipefail
 umask 077
@@ -34,13 +33,30 @@ PATH="${PATH:-/usr/bin:/bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/
 export PATH
 
 ICI="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-DOSSIER_SAUVEGARDES="${DOSSIER_SAUVEGARDES:-${HOME:?la variable HOME est vide}/sauvegardes-starling}"
+DOSSIER_SAUVEGARDES="${DOSSIER_SAUVEGARDES:-${HOME:?la variable HOME est vide}/sauvegardes-mumble}"
 JOURS_GARDES="${JOURS_GARDES:-14}"
-SERVICE="starling"
-DONNEES="/var/lib/starling"
+SERVICE="mumble-server"
 SIMULATION=0
 PARTIEL=""
-A_REDEMARRER=0
+
+# Ce qui tourne DANS le conteneur : copie à chaud, vérification, puis l'archive
+# sort par la sortie standard (elle est donc écrite ici, sur la machine).
+# (heredoc entre apostrophes : les $ sont pour le bash du conteneur, pas celui-ci)
+COPIE_DANS_LE_CONTENEUR="$(cat <<'FIN'
+
+set -euo pipefail
+base=/data/mumble-server.sqlite
+[[ -f $base ]] || { echo "base introuvable : $base (le serveur a-t-il déjà démarré une fois ?)" >&2; exit 3; }
+copie="$(mktemp -d)"
+trap "rm -rf -- \"$copie\"" EXIT
+sqlite3 -cmd ".timeout 20000" "$base" ".backup $copie/mumble-server.sqlite"
+etat="$(sqlite3 "$copie/mumble-server.sqlite" "PRAGMA integrity_check;")"
+[[ $etat == ok ]] || { echo "la copie de la base est abîmée : $etat" >&2; exit 4; }
+n="$(sqlite3 "$copie/mumble-server.sqlite" "SELECT count(*) FROM config WHERE key IN ('certificate', 'key');")"
+[[ $n -ge 2 ]] || { echo "le certificat ou la clé du serveur manque dans la base" >&2; exit 5; }
+tar -C "$copie" -czf - mumble-server.sqlite
+FIN
+)"
 
 dire()  { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 echec() { dire "ERREUR : $*" >&2; exit 1; }
@@ -48,11 +64,9 @@ echec() { dire "ERREUR : $*" >&2; exit 1; }
 # Docker Compose, toujours sur CE dossier (pour trouver docker-compose.yml et .env).
 compose() { docker compose --project-directory "$ICI" -f "$ICI/docker-compose.yml" "$@"; }
 
-# Exécute une commande, ou l'affiche seulement en mode simulation.
 lancer() {
     if (( SIMULATION )); then
         local affichage="$*"
-        # « compose » est notre raccourci pour « docker compose » sur ce dossier.
         [[ $1 == compose ]] && affichage="docker $affichage"
         printf '   [simulation] %s\n' "$affichage"
     else
@@ -60,17 +74,12 @@ lancer() {
     fi
 }
 
-# Appelé à la sortie, quoi qu'il arrive : on ne laisse jamais le serveur éteint
-# ni un morceau d'archive traîner.
+# Appelé à la sortie, quoi qu'il arrive : on ne laisse jamais traîner un morceau d'archive.
 nettoyer() {
     local code=$?
     trap - EXIT
     if [[ -n $PARTIEL && -e $PARTIEL ]]; then
         rm -f -- "$PARTIEL"
-    fi
-    if (( A_REDEMARRER )); then
-        dire "Redémarrage du serveur après un problème..."
-        compose start "$SERVICE" || dire "ATTENTION : le serveur n'a pas redémarré. Lance : docker compose up -d" >&2
     fi
     exit "$code"
 }
@@ -96,7 +105,7 @@ if (( ! SIMULATION )); then
 fi
 
 HORODATAGE="$(date '+%Y-%m-%d_%H%M%S')"
-ARCHIVE="$DOSSIER_SAUVEGARDES/starling-$HORODATAGE.tar.gz"
+ARCHIVE="$DOSSIER_SAUVEGARDES/mumble-$HORODATAGE.tar.gz"
 
 if (( SIMULATION )); then
     dire "MODE SIMULATION : rien ne sera modifié."
@@ -111,65 +120,48 @@ if (( ! SIMULATION )); then
     flock -n 9 || echec "une autre sauvegarde est déjà en cours."
 fi
 
-# 1. Arrêter le serveur s'il tourne (on le relancera juste après la copie).
+# 1. Copie de la base. Serveur en marche : dans son conteneur (« exec »).
+#    Serveur arrêté : dans un conteneur jetable qui monte le même volume (« run »).
 EN_MARCHE=1
-if (( ! SIMULATION )); then
-    if [[ -z "$(compose ps --status running --quiet "$SERVICE")" ]]; then
-        EN_MARCHE=0
-    fi
+if (( ! SIMULATION )) && [[ -z "$(compose ps --status running --quiet "$SERVICE")" ]]; then
+    EN_MARCHE=0
 fi
 if (( EN_MARCHE )); then
-    dire "Arrêt du serveur (quelques secondes de coupure)..."
-    if (( ! SIMULATION )); then
-        A_REDEMARRER=1
-    fi
-    lancer compose stop "$SERVICE"
+    dire "Copie à chaud de la base (le serveur continue de tourner)..."
+    commande=(compose exec -T "$SERVICE" bash -c "$COPIE_DANS_LE_CONTENEUR")
+    resume="docker compose exec -T $SERVICE bash -c ..."
 else
-    dire "Le serveur était déjà arrêté : il ne sera pas relancé."
+    dire "Le serveur est arrêté : copie de la base depuis un conteneur jetable..."
+    commande=(compose run --rm -T --no-deps --entrypoint bash "$SERVICE" -c "$COPIE_DANS_LE_CONTENEUR")
+    resume="docker compose run --rm -T --no-deps --entrypoint bash $SERVICE -c ..."
 fi
-
-# 2. Copier le volume. « tar » tourne dans un conteneur jetable qui monte le
-#    même volume ; l'archive sort par la sortie standard, donc elle est écrite
-#    ici, sur la machine, avec nos droits. Le dossier run/ (des « sockets »
-#    temporaires) est laissé de côté.
-dire "Copie des données..."
 if (( SIMULATION )); then
-    printf '   [simulation] docker compose run --rm -T --no-deps --entrypoint tar %s -C %s --exclude=./run -czf - .  >  %s\n' \
-        "$SERVICE" "$DONNEES" "$ARCHIVE"
+    printf '   [simulation] %s (copie .backup de SQLite + vérification)  >  %s\n' "$resume" "$ARCHIVE"
 else
     PARTIEL="$ARCHIVE.partiel"
-    compose run --rm -T --no-deps --entrypoint tar "$SERVICE" \
-        -C "$DONNEES" --exclude=./run -czf - . < /dev/null > "$PARTIEL"
+    "${commande[@]}" < /dev/null > "$PARTIEL" \
+        || echec "la copie de la base a échoué (voir le message juste au-dessus). Rien n'a été effacé."
 fi
 
-# 3. Relancer le serveur tout de suite : la vérification peut attendre.
-if (( EN_MARCHE )); then
-    dire "Redémarrage du serveur..."
-    lancer compose start "$SERVICE"
-    A_REDEMARRER=0
-fi
-
-# 4. Vérifier que l'archive se relit et contient l'essentiel.
+# 2. Vérifier l'archive depuis la machine : elle se relit et contient la base.
 if (( ! SIMULATION )); then
     [[ -s $PARTIEL ]] || echec "l'archive est vide."
     contenu="$(tar -tzf "$PARTIEL")" || echec "l'archive est illisible."
-    grep -qx -- './cert.pem' <<< "$contenu" || echec "cert.pem (certificat du serveur) manque dans l'archive."
-    grep -qx -- './key.pem'  <<< "$contenu" || echec "key.pem (clé du serveur) manque dans l'archive."
-    grep -q  -- '^\./[^/]*\.db$' <<< "$contenu" || echec "aucune base de données (.db) dans l'archive."
+    [[ $contenu == "mumble-server.sqlite" ]] || echec "contenu inattendu dans l'archive : $contenu"
     mv -- "$PARTIEL" "$ARCHIVE"
     PARTIEL=""
-    dire "Archive vérifiée : $(du -h -- "$ARCHIVE" | cut -f1), $(grep -c -- '^\./[^/]*\.db$' <<< "$contenu") base(s) de données, certificat et clé présents."
+    dire "Archive vérifiée : $(du -h -- "$ARCHIVE" | cut -f1), base intègre, certificat et clé présents."
 fi
 
-# 5. Rotation : on efface les archives quotidiennes de plus de JOURS_GARDES jours.
+# 3. Rotation : on efface les archives quotidiennes de plus de JOURS_GARDES jours.
 #    (Seulement après une sauvegarde réussie : on ne se retrouve jamais sans rien.)
 dire "Rotation : on garde $JOURS_GARDES jours."
 if [[ -d $DOSSIER_SAUVEGARDES ]]; then
     if (( SIMULATION )); then
-        find "$DOSSIER_SAUVEGARDES" -maxdepth 1 -type f -name 'starling-*.tar.gz' \
+        find "$DOSSIER_SAUVEGARDES" -maxdepth 1 -type f -name 'mumble-*.tar.gz' \
             -mtime "+$(( JOURS_GARDES - 1 ))" -printf '   [simulation] serait effacée : %p\n'
     else
-        find "$DOSSIER_SAUVEGARDES" -maxdepth 1 -type f -name 'starling-*.tar.gz' \
+        find "$DOSSIER_SAUVEGARDES" -maxdepth 1 -type f -name 'mumble-*.tar.gz' \
             -mtime "+$(( JOURS_GARDES - 1 ))" -printf '   effacée : %p\n' -delete
     fi
 fi

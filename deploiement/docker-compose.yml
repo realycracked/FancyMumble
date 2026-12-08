@@ -1,22 +1,23 @@
-# Serveur vocal des potes : Starling (serveur Mumble en Rust) + annonces Discord.
+# Serveur vocal des potes : serveur Mumble OFFICIEL (mumble-server 1.5)
+# + annonces Discord.
 #
-#   docker compose up -d            démarrer (ou appliquer un changement)
-#   docker compose logs -f starling suivre le journal du serveur
-#   docker compose down             arrêter SANS effacer les données
+#   docker compose up -d                  démarrer (ou appliquer un changement)
+#   docker compose logs -f mumble-server  suivre le journal du serveur
+#   docker compose down                   arrêter SANS effacer les données
 #
-# ATTENTION : ne jamais lancer « docker compose down -v ». Le « -v » efface le
-# volume, donc les comptes ET le certificat du serveur. Tous les clients
-# verraient alors une alerte « le certificat a changé ».
+# ATTENTION : ne jamais lancer « docker compose down -v ». Le « -v » efface les
+# volumes, donc la base du serveur : comptes, salons, droits ET certificat du
+# serveur. Tous les clients verraient alors une alerte « le certificat a changé ».
 #
 # Les secrets ne sont PAS dans ce fichier. Ils sont dans `.env` (copie de
 # `.env.exemple`), que Docker Compose lit tout seul dans ce dossier.
 #
-# Un seul conteneur pour le serveur : le mode « --all-in-one » de Starling,
-# celui que sa documentation recommande pour un seul VPS
-# (starling docs/CONFIGURATION.md, section « All-in-one »).
+# L'image officielle se configure par variables d'environnement
+# MUMBLE_CONFIG_<réglage>, où <réglage> est un réglage de mumble-server.ini
+# (documentation de l'image : github.com/mumble-voip/mumble-docker, README).
 
-# Nom de projet fixe : si on renomme le dossier, Docker ne crée pas un nouveau
-# volume vide à côté de l'ancien.
+# Nom de projet fixe : si on renomme le dossier, Docker ne crée pas de
+# nouveaux volumes vides à côté des anciens.
 name: fancy-mumble
 
 # Journal limité en taille : 3 fichiers de 10 Mo au maximum par conteneur.
@@ -27,61 +28,49 @@ x-journal: &journal
     max-file: "3"
 
 services:
-  starling:
-    # Image publiée par l'équipe Fancy Mumble (amd64 et arm64).
-    # Version figée exprès : on met à jour quand ON le décide (voir le guide).
-    image: ${STARLING_IMAGE:-ghcr.io/fancy-mumble/starling:0.2.21}
+  mumble-server:
+    # Image officielle du projet Mumble (Docker Hub), publiée pour amd64 et
+    # arm64. Version 1.5 figée exprès : on met à jour quand ON le décide.
+    image: ${MUMBLE_IMAGE:-mumblevoip/mumble-server:v1.5.939}
     restart: unless-stopped
-    # SIGTERM laisse Starling finir proprement ; 30 s comme dans le compose
-    # d'origine (les 10 s par défaut de Docker coupent trop tôt).
-    stop_grace_period: 30s
-
-    # Starling ne lit PAS le mot de passe du serveur dans une variable
-    # d'environnement (seules quelques clés le sont : starling
-    # crates/runtime/src/config/env.rs). `demarrage.sh` fabrique donc le
-    # fichier de configuration final à partir de `starling.toml` + `.env`,
-    # en mémoire, puis lance Starling.
-    entrypoint: ["bash", "/etc/starling/demarrage.sh"]
-    command: ["--all-in-one", "--config", "/run/starling-config/starling.toml"]
 
     environment:
-      # Refus de démarrer si le mot de passe n'est pas rempli dans `.env`.
-      MOT_DE_PASSE_SERVEUR: ${MOT_DE_PASSE_SERVEUR:?Remplis MOT_DE_PASSE_SERVEUR dans le fichier .env (copie de .env.exemple)}
-      # Journal sans codes couleur : plus simple à lire et à chercher.
-      NO_COLOR: "1"
-      # Diagnostics développeur (le journal « opérateur » se règle dans starling.toml).
-      RUST_LOG: ${STARLING_LOG:-info}
+      # Mot de passe pour entrer sur le serveur. Obligatoire : Docker refuse de
+      # démarrer s'il est vide. Entre guillemets pour que mumble-server le lise
+      # tel quel, même avec une virgule (conseil du README de l'image).
+      MUMBLE_CONFIG_SERVER_PASSWORD: '"${MOT_DE_PASSE_SERVEUR:?Remplis MOT_DE_PASSE_SERVEUR dans le fichier .env (copie de .env.exemple)}"'
+      # Mot de passe du compte administrateur « SuperUser », réappliqué à
+      # chaque démarrage par l'image.
+      MUMBLE_SUPERUSER_PASSWORD: ${MOT_DE_PASSE_ADMIN:?Remplis MOT_DE_PASSE_ADMIN dans le fichier .env (copie de .env.exemple)}
+      # 10 personnes connectées au maximum (le robot Discord compte pour une).
+      MUMBLE_CONFIG_USERS: "10"
+      # Message d'accueil (HTML simple). Entre guillemets à cause des virgules ;
+      # pas de guillemet double à l'intérieur.
+      MUMBLE_CONFIG_WELCOMETEXT: '"<b>Bienvenue chez les potes !</b><br />Serveur vocal privé. Sois sympa, et ne donne le mot de passe à personne sans en parler au groupe.<br />Pour réserver ton pseudo : clic droit sur ton nom, puis Enregistrer (Register).<br />"'
+      # Mise en forme (gras, liens, petites images) autorisée dans le chat.
+      MUMBLE_CONFIG_ALLOWHTML: "true"
 
     ports:
       # 64738/TCP : connexion des clients (contrôle, chat), chiffrée en TLS.
       - "64738:64738/tcp"
-      # 64738/UDP : la voix. Même numéro que le TCP, obligatoire : un client
-      # Mumble envoie sa voix en UDP sur le port où il s'est connecté en TCP.
+      # 64738/UDP : la voix. Même numéro que le TCP : c'est la règle de Mumble.
       # Si l'UDP est bloqué, la voix passe quand même par le TCP (moins fluide).
       - "64738:64738/udp"
-      # RIEN D'AUTRE n'est ouvert. Options possibles plus tard (voir le guide,
-      # partie « Options ») :
-      #   - "64739:64739/tcp"   partage de fichiers (HTTP, non chiffré)
-      #   - "64740:64740/udp"   relais de partage d'écran (WebRTC)
+      # RIEN D'AUTRE. L'interface d'administration « Ice » de l'image reste
+      # interne au conteneur (127.0.0.1:6502) et n'est pas publiée.
 
     volumes:
-      # Tout ce que Starling garde : bases SQLite, certificat et clé du
-      # serveur, clés internes. C'est CE volume qu'il faut sauvegarder.
-      - starling-donnees:/var/lib/starling
-      # Le modèle de configuration et le script de démarrage, en lecture seule.
-      - ./starling.toml:/etc/starling/starling.toml.modele:ro
-      - ./demarrage.sh:/etc/starling/demarrage.sh:ro
+      # La base SQLite /data/mumble-server.sqlite : comptes, salons, droits,
+      # bannissements, ET le certificat + la clé du serveur (mumble-server les
+      # range dans sa base). C'est CE volume qu'il faut sauvegarder.
+      - mumble-donnees:/data
 
-    # En mémoire, vidés à chaque redémarrage :
-    #   /run/health           témoin du test de santé
-    #   /run/starling-config  configuration finale (elle contient le mot de passe)
+    # Témoin du test de santé, en mémoire, vidé à chaque redémarrage.
     tmpfs:
       - /run/health
-      - /run/starling-config
 
-    # Même test que le compose d'origine de Starling : une connexion TCP sur le
-    # port du serveur, mémorisée après le premier succès (il n'existe pas de
-    # page /healthz). « healthy » veut dire « le port répond ».
+    # « healthy » veut dire « le port 64738 répond ». Le premier succès est
+    # mémorisé, pour ne pas ajouter une connexion au journal toutes les 5 s.
     healthcheck:
       test:
         - "CMD"
@@ -91,34 +80,48 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-      start_period: 15s
+      start_period: 20s
 
     # Plafond de mémoire : protège la petite machine si le serveur s'emballe.
     # Valeur prudente, non mesurée (voir le guide, « Ce qui reste à tester »).
-    mem_limit: 512m
+    mem_limit: 256m
     logging: *journal
 
-  # Annonces vers Discord. Le code est dans ./pont-discord (écrit à part).
-  # Pour démarrer le serveur vocal SANS le pont : docker compose up -d starling
+  # Annonces vers Discord. Le code est dans ./pont-discord (branche v1-discord).
+  # Pour démarrer le serveur vocal SANS le pont : docker compose up -d mumble-server
   pont-discord:
     build: ./pont-discord
     image: pont-discord:local
     restart: unless-stopped
     depends_on:
-      starling:
+      mumble-server:
         condition: service_healthy
     environment:
-      # « starling » = le nom du service ci-dessus, sur le réseau interne Docker.
-      MUMBLE_HOST: starling
+      # « mumble-server » = le nom du service ci-dessus, sur le réseau interne Docker.
+      MUMBLE_HOST: mumble-server
       MUMBLE_PORT: "64738"
-      MUMBLE_USERNAME: ${PONT_DISCORD_PSEUDO:-Annonceur}
+      MUMBLE_USERNAME: ${PONT_DISCORD_PSEUDO:-Annonces}
       MUMBLE_PASSWORD: ${MOT_DE_PASSE_SERVEUR:?Remplis MOT_DE_PASSE_SERVEUR dans le fichier .env (copie de .env.exemple)}
+      # Vide = le pont s'arrête en le disant dans son journal (le serveur
+      # vocal, lui, n'est pas concerné).
       DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      # Le robot « écoute » tous les salons pour relayer leurs messages texte.
+      ECOUTER_SALONS: ${ECOUTER_SALONS:-oui}
+      # Salon où le robot s'installe (vide = il reste dans le salon racine).
+      MUMBLE_SALON: ${MUMBLE_SALON:-}
+      # Empreinte SHA-256 du certificat du serveur : à recopier depuis le
+      # journal du pont après le premier démarrage (voir le guide, §4.7).
+      MUMBLE_CERT_FINGERPRINT: ${MUMBLE_CERT_FINGERPRINT:-}
+    volumes:
+      # Le certificat du robot (son identité sur Mumble), créé au 1er démarrage.
+      - pont-discord-donnees:/data
     mem_limit: 128m
     logging: *journal
 
 volumes:
-  # Survit à « down » et aux mises à jour. Nom fixe pour que les scripts de
-  # sauvegarde et de restauration retrouvent toujours le même volume.
-  starling-donnees:
-    name: starling-donnees
+  # Survivent à « down » et aux mises à jour. Noms fixes pour que les scripts
+  # de sauvegarde et de restauration retrouvent toujours les mêmes volumes.
+  mumble-donnees:
+    name: mumble-donnees
+  pont-discord-donnees:
+    name: pont-discord-donnees

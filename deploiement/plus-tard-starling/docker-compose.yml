@@ -1,0 +1,126 @@
+# MIS DE CÔTÉ (voir LISEZ-MOI.md) : Starling (serveur Mumble en Rust) + annonces Discord.
+# Le pont Discord a depuis gagné des variables (ECOUTER_SALONS, MUMBLE_SALON,
+# MUMBLE_CERT_FINGERPRINT, volume /data) : reprendre celles du compose principal.
+#
+#   docker compose up -d            démarrer (ou appliquer un changement)
+#   docker compose logs -f starling suivre le journal du serveur
+#   docker compose down             arrêter SANS effacer les données
+#
+# ATTENTION : ne jamais lancer « docker compose down -v ». Le « -v » efface le
+# volume, donc les comptes ET le certificat du serveur. Tous les clients
+# verraient alors une alerte « le certificat a changé ».
+#
+# Les secrets ne sont PAS dans ce fichier. Ils sont dans `.env` (copie de
+# `.env.exemple`), que Docker Compose lit tout seul dans ce dossier.
+#
+# Un seul conteneur pour le serveur : le mode « --all-in-one » de Starling,
+# celui que sa documentation recommande pour un seul VPS
+# (starling docs/CONFIGURATION.md, section « All-in-one »).
+
+# Nom de projet fixe : si on renomme le dossier, Docker ne crée pas un nouveau
+# volume vide à côté de l'ancien.
+name: fancy-mumble-starling
+
+# Journal limité en taille : 3 fichiers de 10 Mo au maximum par conteneur.
+x-journal: &journal
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  starling:
+    # Image publiée par l'équipe Fancy Mumble (amd64 et arm64).
+    # Version figée exprès : on met à jour quand ON le décide (voir le guide).
+    image: ${STARLING_IMAGE:-ghcr.io/fancy-mumble/starling:0.2.21}
+    restart: unless-stopped
+    # SIGTERM laisse Starling finir proprement ; 30 s comme dans le compose
+    # d'origine (les 10 s par défaut de Docker coupent trop tôt).
+    stop_grace_period: 30s
+
+    # Starling ne lit PAS le mot de passe du serveur dans une variable
+    # d'environnement (seules quelques clés le sont : starling
+    # crates/runtime/src/config/env.rs). `demarrage.sh` fabrique donc le
+    # fichier de configuration final à partir de `starling.toml` + `.env`,
+    # en mémoire, puis lance Starling.
+    entrypoint: ["bash", "/etc/starling/demarrage.sh"]
+    command: ["--all-in-one", "--config", "/run/starling-config/starling.toml"]
+
+    environment:
+      # Refus de démarrer si le mot de passe n'est pas rempli dans `.env`.
+      MOT_DE_PASSE_SERVEUR: ${MOT_DE_PASSE_SERVEUR:?Remplis MOT_DE_PASSE_SERVEUR dans le fichier .env (copie de .env.exemple)}
+      # Journal sans codes couleur : plus simple à lire et à chercher.
+      NO_COLOR: "1"
+      # Diagnostics développeur (le journal « opérateur » se règle dans starling.toml).
+      RUST_LOG: ${STARLING_LOG:-info}
+
+    ports:
+      # 64738/TCP : connexion des clients (contrôle, chat), chiffrée en TLS.
+      - "64738:64738/tcp"
+      # 64738/UDP : la voix. Même numéro que le TCP, obligatoire : un client
+      # Mumble envoie sa voix en UDP sur le port où il s'est connecté en TCP.
+      # Si l'UDP est bloqué, la voix passe quand même par le TCP (moins fluide).
+      - "64738:64738/udp"
+      # RIEN D'AUTRE n'est ouvert. Options possibles plus tard (voir le guide,
+      # partie « Options ») :
+      #   - "64739:64739/tcp"   partage de fichiers (HTTP, non chiffré)
+      #   - "64740:64740/udp"   relais de partage d'écran (WebRTC)
+
+    volumes:
+      # Tout ce que Starling garde : bases SQLite, certificat et clé du
+      # serveur, clés internes. C'est CE volume qu'il faut sauvegarder.
+      - starling-donnees:/var/lib/starling
+      # Le modèle de configuration et le script de démarrage, en lecture seule.
+      - ./starling.toml:/etc/starling/starling.toml.modele:ro
+      - ./demarrage.sh:/etc/starling/demarrage.sh:ro
+
+    # En mémoire, vidés à chaque redémarrage :
+    #   /run/health           témoin du test de santé
+    #   /run/starling-config  configuration finale (elle contient le mot de passe)
+    tmpfs:
+      - /run/health
+      - /run/starling-config
+
+    # Même test que le compose d'origine de Starling : une connexion TCP sur le
+    # port du serveur, mémorisée après le premier succès (il n'existe pas de
+    # page /healthz). « healthy » veut dire « le port répond ».
+    healthcheck:
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - "test -e /run/health/up || { exec 3<>/dev/tcp/127.0.0.1/64738 && : > /run/health/up; }"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+    # Plafond de mémoire : protège la petite machine si le serveur s'emballe.
+    # Valeur prudente, non mesurée (voir le guide, « Ce qui reste à tester »).
+    mem_limit: 512m
+    logging: *journal
+
+  # Annonces vers Discord. Le code est dans ./pont-discord (écrit à part).
+  # Pour démarrer le serveur vocal SANS le pont : docker compose up -d starling
+  pont-discord:
+    build: ../pont-discord
+    image: pont-discord:local
+    restart: unless-stopped
+    depends_on:
+      starling:
+        condition: service_healthy
+    environment:
+      # « starling » = le nom du service ci-dessus, sur le réseau interne Docker.
+      MUMBLE_HOST: starling
+      MUMBLE_PORT: "64738"
+      MUMBLE_USERNAME: ${PONT_DISCORD_PSEUDO:-Annonceur}
+      MUMBLE_PASSWORD: ${MOT_DE_PASSE_SERVEUR:?Remplis MOT_DE_PASSE_SERVEUR dans le fichier .env (copie de .env.exemple)}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+    mem_limit: 128m
+    logging: *journal
+
+volumes:
+  # Survit à « down » et aux mises à jour. Nom fixe pour que les scripts de
+  # sauvegarde et de restauration retrouvent toujours le même volume.
+  starling-donnees:
+    name: starling-donnees

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Restauration du serveur vocal Starling à partir d'une archive de sauvegarde.
+# Restauration du serveur vocal (mumble-server) à partir d'une archive faite
+# par sauvegarde.sh.
 #
-# ATTENTION : les données actuelles du serveur sont REMPLACÉES par celles de
-# l'archive. Par sécurité, l'état actuel est d'abord copié dans une archive
-# « avant-restauration-... » rangée au même endroit que les sauvegardes.
+# ATTENTION : la base actuelle du serveur (comptes, salons, droits, certificat)
+# est REMPLACÉE par celle de l'archive. Par sécurité, la base actuelle est
+# d'abord copiée dans une archive « avant-restauration-... » rangée au même
+# endroit que les sauvegardes.
 #
 # Usage :
 #   ./restauration.sh --derniere                  restaurer la sauvegarde la plus récente
@@ -13,11 +15,11 @@
 #
 # Sur une machine neuve (déménagement du serveur) : installe Docker, copie le
 # dossier deploiement/ avec son fichier .env, copie l'archive, puis lance ce
-# script. Le certificat du serveur revient avec l'archive : les clients ne
+# script. Le certificat du serveur revient avec la base : les clients ne
 # voient aucune alerte, ils doivent seulement utiliser la nouvelle adresse.
 #
 # Réglage possible (variable d'environnement) :
-#   DOSSIER_SAUVEGARDES   où sont les archives (défaut : ~/sauvegardes-starling)
+#   DOSSIER_SAUVEGARDES   où sont les archives (défaut : ~/sauvegardes-mumble)
 set -euo pipefail
 umask 077
 
@@ -25,15 +27,46 @@ PATH="${PATH:-/usr/bin:/bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/
 export PATH
 
 ICI="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-DOSSIER_SAUVEGARDES="${DOSSIER_SAUVEGARDES:-${HOME:?la variable HOME est vide}/sauvegardes-starling}"
-SERVICE="starling"
-DONNEES="/var/lib/starling"
+DOSSIER_SAUVEGARDES="${DOSSIER_SAUVEGARDES:-${HOME:?la variable HOME est vide}/sauvegardes-mumble}"
+SERVICE="mumble-server"
 SIMULATION=0
 SANS_QUESTION=0
 DERNIERE=0
 ARCHIVE=""
 PARTIEL=""
 ARRETE=0
+
+# Copie de sécurité de la base actuelle, faite dans un conteneur jetable (le
+# serveur est arrêté à ce moment-là). Rien à copier sur une machine neuve.
+# (heredoc entre apostrophes : les $ sont pour le bash du conteneur, pas celui-ci)
+COPIE_DE_SECURITE="$(cat <<'FIN'
+set -euo pipefail
+base=/data/mumble-server.sqlite
+if [[ ! -f $base ]]; then exit 0; fi
+copie="$(mktemp -d)"
+trap "rm -rf -- \"$copie\"" EXIT
+sqlite3 -cmd ".timeout 20000" "$base" ".backup $copie/mumble-server.sqlite"
+tar -C "$copie" -czf - mumble-server.sqlite
+FIN
+)"
+
+# Remplacement de la base : on extrait d'abord à côté, on vérifie, et
+# seulement ensuite on remplace. Une archive abîmée ne détruit donc rien.
+# L'image fait tourner le serveur sous l'identifiant 10000 (README de l'image).
+REMPLACEMENT="$(cat <<'FIN'
+set -euo pipefail
+cd /data
+rm -rf .restauration
+mkdir .restauration
+tar -xzf - -C .restauration mumble-server.sqlite
+etat="$(sqlite3 .restauration/mumble-server.sqlite "PRAGMA integrity_check;")"
+[[ $etat == ok ]] || { echo "la base de l'archive est abîmée : $etat" >&2; rm -rf .restauration; exit 4; }
+rm -f mumble-server.sqlite-wal mumble-server.sqlite-shm mumble-server.sqlite-journal
+mv -f .restauration/mumble-server.sqlite mumble-server.sqlite
+rmdir .restauration
+chown 10000:10000 mumble-server.sqlite
+FIN
+)"
 
 dire()  { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 echec() { dire "ERREUR : $*" >&2; exit 1; }
@@ -43,7 +76,6 @@ compose() { docker compose --project-directory "$ICI" -f "$ICI/docker-compose.ym
 lancer() {
     if (( SIMULATION )); then
         local affichage="$*"
-        # « compose » est notre raccourci pour « docker compose » sur ce dossier.
         [[ $1 == compose ]] && affichage="docker $affichage"
         printf '   [simulation] %s\n' "$affichage"
     else
@@ -58,7 +90,7 @@ nettoyer() {
         rm -f -- "$PARTIEL"
     fi
     if (( code != 0 && ARRETE )); then
-        dire "La restauration ne s'est PAS terminée. Le serveur est peut-être arrêté : vérifie avec « docker compose ps »." >&2
+        dire "La restauration ne s'est PAS terminée et le serveur est arrêté. Relance-le avec « docker compose up -d »." >&2
     fi
     exit "$code"
 }
@@ -87,8 +119,8 @@ if (( DERNIERE )); then
     [[ -z $ARCHIVE ]] || echec "donne soit --derniere, soit un fichier, pas les deux."
     [[ -d $DOSSIER_SAUVEGARDES ]] || echec "dossier de sauvegardes introuvable : $DOSSIER_SAUVEGARDES"
     # Les noms contiennent la date : le dernier dans l'ordre alphabétique est le plus récent.
-    ARCHIVE="$(find "$DOSSIER_SAUVEGARDES" -maxdepth 1 -type f -name 'starling-*.tar.gz' | sort | tail -n 1)"
-    [[ -n $ARCHIVE ]] || echec "aucune archive starling-*.tar.gz dans $DOSSIER_SAUVEGARDES"
+    ARCHIVE="$(find "$DOSSIER_SAUVEGARDES" -maxdepth 1 -type f -name 'mumble-*.tar.gz' | sort | tail -n 1)"
+    [[ -n $ARCHIVE ]] || echec "aucune archive mumble-*.tar.gz dans $DOSSIER_SAUVEGARDES"
 fi
 [[ -n $ARCHIVE ]] || echec "indique une archive, ou --derniere (essaie --aide)."
 [[ -f $ARCHIVE && -r $ARCHIVE ]] || echec "archive introuvable ou illisible : $ARCHIVE"
@@ -98,26 +130,20 @@ if (( ! SIMULATION )); then
     [[ -f $ICI/.env ]] || echec "fichier .env introuvable dans $ICI"
 fi
 
-# --- L'archive est-elle saine ? ----------------------------------------------
+# --- L'archive est-elle une sauvegarde de sauvegarde.sh ? --------------------
+# Elle doit contenir exactement un fichier : mumble-server.sqlite. Tout le reste
+# (autre fichier, chemin absolu, « .. ») est refusé.
 contenu="$(tar -tzf "$ARCHIVE")" || echec "l'archive est illisible ou abîmée : $ARCHIVE"
-# Une archive faite par sauvegarde.sh ne contient que des chemins « ./... ».
-# On refuse tout le reste (chemin absolu, retour en arrière avec « .. »).
-if grep -qv -- '^\./' <<< "$contenu" || grep -q -- '\(^\|/\)\.\.\(/\|$\)' <<< "$contenu"; then
-    echec "l'archive contient des chemins inattendus : ce n'est pas une sauvegarde faite par sauvegarde.sh."
-fi
-grep -qx -- './cert.pem' <<< "$contenu" || echec "cert.pem (certificat du serveur) manque dans l'archive."
-grep -qx -- './key.pem'  <<< "$contenu" || echec "key.pem (clé du serveur) manque dans l'archive."
-grep -q  -- '^\./[^/]*\.db$' <<< "$contenu" || echec "aucune base de données (.db) dans l'archive."
+[[ $contenu == "mumble-server.sqlite" ]] || echec "ce n'est pas une sauvegarde faite par sauvegarde.sh (contenu inattendu)."
 
 if (( SIMULATION )); then
     dire "MODE SIMULATION : rien ne sera modifié."
 fi
 dire "Archive choisie : $ARCHIVE"
-dire "Elle contient $(grep -c -- '^\./[^/]*\.db$' <<< "$contenu") base(s) de données, le certificat et la clé du serveur."
 
 # --- Confirmation ------------------------------------------------------------
 if (( ! SIMULATION && ! SANS_QUESTION )); then
-    printf '\nLes données actuelles du serveur vont être REMPLACÉES par cette archive.\n'
+    printf '\nLa base actuelle du serveur va être REMPLACÉE par cette archive.\n'
     printf 'Tape OUI (en majuscules) pour continuer : '
     reponse=""
     read -r reponse || true
@@ -133,34 +159,34 @@ dire "Arrêt des conteneurs..."
 (( SIMULATION )) || ARRETE=1
 lancer compose stop
 
-# --- 2. Copie de sécurité de l'état actuel -----------------------------------
+# --- 2. Copie de sécurité de la base actuelle --------------------------------
 SECOURS="$DOSSIER_SAUVEGARDES/avant-restauration-$(date '+%Y-%m-%d_%H%M%S').tar.gz"
-dire "Copie de sécurité de l'état actuel vers $SECOURS"
 lancer mkdir -p -- "$DOSSIER_SAUVEGARDES"
 if (( SIMULATION )); then
-    printf '   [simulation] docker compose run --rm -T --no-deps --entrypoint tar %s -C %s --exclude=./run -czf - .  >  %s\n' \
-        "$SERVICE" "$DONNEES" "$SECOURS"
+    printf '   [simulation] docker compose run --rm -T --no-deps --entrypoint bash %s -c "...copie .backup de la base actuelle..."  >  %s\n' \
+        "$SERVICE" "$SECOURS"
 else
     PARTIEL="$SECOURS.partiel"
-    compose run --rm -T --no-deps --entrypoint tar "$SERVICE" \
-        -C "$DONNEES" --exclude=./run -czf - . < /dev/null > "$PARTIEL"
-    tar -tzf "$PARTIEL" > /dev/null || echec "la copie de sécurité est illisible : restauration abandonnée, rien n'a été remplacé."
-    mv -- "$PARTIEL" "$SECOURS"
+    compose run --rm -T --no-deps --entrypoint bash "$SERVICE" -c "$COPIE_DE_SECURITE" < /dev/null > "$PARTIEL"
+    if [[ -s $PARTIEL ]]; then
+        tar -tzf "$PARTIEL" > /dev/null || echec "la copie de sécurité est illisible : restauration abandonnée, rien n'a été remplacé."
+        mv -- "$PARTIEL" "$SECOURS"
+        dire "Copie de sécurité de la base actuelle : $SECOURS"
+    else
+        rm -f -- "$PARTIEL"
+        SECOURS=""
+        dire "Pas de base actuelle (machine neuve) : pas de copie de sécurité."
+    fi
     PARTIEL=""
 fi
 
-# --- 3. Vider le volume, puis y déposer le contenu de l'archive --------------
-dire "Remplacement des données..."
+# --- 3. Remplacer la base -----------------------------------------------------
+dire "Remplacement de la base..."
 if (( SIMULATION )); then
-    printf '   [simulation] docker compose run --rm -T --no-deps --entrypoint bash %s -c "find %s -mindepth 1 -delete"\n' \
-        "$SERVICE" "$DONNEES"
-    printf '   [simulation] docker compose run --rm -T --no-deps --entrypoint tar %s -C %s -xzpf -  <  %s\n' \
-        "$SERVICE" "$DONNEES" "$ARCHIVE"
+    printf '   [simulation] docker compose run --rm -T --no-deps --entrypoint bash %s -c "...extraction, vérification, remplacement..."  <  %s\n' \
+        "$SERVICE" "$ARCHIVE"
 else
-    compose run --rm -T --no-deps --entrypoint bash "$SERVICE" \
-        -c "find '$DONNEES' -mindepth 1 -delete" < /dev/null
-    compose run --rm -T --no-deps --entrypoint tar "$SERVICE" \
-        -C "$DONNEES" -xzpf - < "$ARCHIVE"
+    compose run --rm -T --no-deps --entrypoint bash "$SERVICE" -c "$REMPLACEMENT" < "$ARCHIVE"
 fi
 
 # --- 4. Relancer --------------------------------------------------------------
@@ -174,6 +200,9 @@ else
     lancer compose up -d "$SERVICE"
     dire "Pour lancer aussi le pont Discord : docker compose up -d"
 fi
+ARRETE=0
 
 dire "Restauration terminée. Vérifie avec : docker compose ps   puis connecte-toi avec ton client."
-dire "Si quelque chose ne va pas, l'état d'avant est dans : $SECOURS"
+if [[ -n $SECOURS ]]; then
+    dire "Si quelque chose ne va pas, l'ancienne base est dans : $SECOURS"
+fi
