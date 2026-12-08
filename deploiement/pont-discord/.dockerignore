@@ -1,0 +1,8 @@
+tests/
+__pycache__/
+*.pyc
+*.md
+pytest.ini
+.gitignore
+Dockerfile
+.dockerignore
