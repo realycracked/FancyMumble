@@ -117,8 +117,7 @@ pub(crate) fn hydrate_persisted_prefs(app: &tauri::AppHandle, state: &AppState) 
     // that started in between. A build that keeps the listener off ignores
     // the stored preference altogether.
     #[cfg(not(target_os = "android"))]
-    if crate::constants::RICH_PRESENCE_AVAILABLE
-        && bool_pref("enableRichPresence").unwrap_or(false)
+    if crate::constants::RICH_PRESENCE_AVAILABLE && bool_pref("enableRichPresence").unwrap_or(false)
     {
         start_rich_presence(
             app.clone(),

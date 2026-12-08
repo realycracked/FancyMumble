@@ -52,7 +52,9 @@ const DEFAULTS: UserPreferences = {
   serverIdentityOrder: [],
   serverSwitcher: "rail",
   disableTypingIndicators: false,
-  disableOsmMaps: false,
+  // Fork : pas de carte ni de géolocalisation d'adresse IP par un service
+  // extérieur tant que l'utilisateur ne l'a pas activé lui-même.
+  disableOsmMaps: true,
   disableLinkPreviews: false,
   enableExternalEmbeds: false,
   streamerMode: false,

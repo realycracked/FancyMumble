@@ -29,7 +29,7 @@ faille XSS finira par exister. Avant :
 
 | Réglage | Avant | Après |
 |---|---|---|
-| CSP | aucune | politique stricte (section 3), scripts limités à l'application (+ 2 URL YouTube) |
+| CSP | aucune | politique stricte (section 3), scripts limités à l'application |
 | `unsafe-eval` / `wasm-unsafe-eval` | (pas de CSP) | absents : aucun `eval`, `new Function` ni wasm dans le bundle |
 | Protocole asset | tout le disque | `$TEMP/fancy-mumble-attachments/**` + fichiers choisis par l'utilisateur dans une boîte de dialogue ou glissés-déposés (autorisation ajoutée automatiquement par Tauri) |
 | `opener` ouvrir un chemin | tout le disque, tout type | dossier des journaux + fichiers **non exécutables** (images, sons, vidéos, PDF, textes, bureautique sans macro, zip/7z) sous le dossier personnel |
@@ -183,3 +183,16 @@ la CSP n'est appliquée qu'à ce moment-là. Ouvrir la console (F12 ; feature
   (règle de Tauri) ; un fichier enregistré hors du dossier personnel (autre
   disque) ne peut pas être « ouvert » depuis l'app, seulement « affiché dans le
   dossier ».
+
+## Ajout (tour 1 de la boucle d'amélioration)
+
+- Les deux adresses YouTube ont été retirées de `script-src` : aucun script
+  extérieur ne peut plus être chargé. Seul « regarder ensemble » sur YouTube
+  ne marche plus (fonction non demandée, désactivée par défaut).
+- Les cartes et la géolocalisation des adresses IP (OpenStreetMap,
+  ip-api.com) sont désactivées par défaut (`disableOsmMaps: true`).
+- Les téléchargements vérifient leur destination côté Rust
+  (`src/state/download_path.rs`) : chemin absolu, pas de `..`, jamais un
+  dossier lancé au démarrage de la session ni un fichier caché à la racine du
+  dossier personnel. « Tout enregistrer » ne garde que le dernier segment du
+  nom de fichier reçu.

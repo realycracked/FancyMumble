@@ -25,6 +25,7 @@ mod emotes;
 pub(crate) mod link;
 mod voice_replay;
 pub use emotes::{AddEmoteRequest, AddEmoteResponse, RemoveEmoteRequest};
+mod download_path;
 mod event_handler;
 mod file_server;
 pub use file_server::{

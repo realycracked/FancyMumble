@@ -567,7 +567,10 @@ export function AttachmentGallery({ attachments }: Readonly<{ attachments: reado
       if (typeof directory !== "string") return;
       for (const info of media) {
         if (info.mode === "password") continue;
-        const destPath = `${directory}/${info.filename}`;
+        // The name comes from whoever shared the file: keep only its last
+        // segment, so "../../x" cannot leave the folder the user picked.
+        const name = info.filename.split(/[\\/]/).pop()?.replace(/^\.+/, "") || "fichier";
+        const destPath = `${directory}/${name}`;
         try {
           const written = await downloadFile({ url: info.url, destPath });
           addDownload({

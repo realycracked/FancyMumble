@@ -519,7 +519,10 @@ mod tests {
 
     #[test]
     fn a_mode_that_shows_the_overlay_needs_the_build_to_allow_it() {
-        assert_eq!(mode_permitted(OverlayMode::WhileActive), GAME_OVERLAY_AVAILABLE);
+        assert_eq!(
+            mode_permitted(OverlayMode::WhileActive),
+            GAME_OVERLAY_AVAILABLE
+        );
         assert_eq!(mode_permitted(OverlayMode::Always), GAME_OVERLAY_AVAILABLE);
     }
 }

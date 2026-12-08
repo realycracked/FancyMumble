@@ -26,9 +26,7 @@
       "csp": {
         "default-src": ["'self'"],
         "script-src": [
-          "'self'",
-          "https://www.youtube.com/iframe_api",
-          "https://www.youtube.com/s/player/"
+          "'self'"
         ],
         "style-src": ["'self'", "'unsafe-inline'"],
         "img-src": ["'self'", "data:", "blob:", "asset:", "http://asset.localhost", "https:", "http:"],
@@ -58,9 +56,7 @@
         "default-src": ["'self'"],
         "script-src": [
           "'self'",
-          "'unsafe-inline'",
-          "https://www.youtube.com/iframe_api",
-          "https://www.youtube.com/s/player/"
+          "'unsafe-inline'"
         ],
         "style-src": ["'self'", "'unsafe-inline'"],
         "img-src": ["'self'", "data:", "blob:", "asset:", "http://asset.localhost", "https:", "http:"],
