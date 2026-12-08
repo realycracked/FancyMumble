@@ -29,6 +29,7 @@ use mumble_protocol::command::{Authenticate, CommandAction};
 use mumble_protocol::message::ControlMessage;
 use mumble_protocol::proto::{mumble_tcp, mumble_udp};
 use mumble_protocol::state::ServerState;
+use mumble_protocol::transport::server_trust::ServerCertPolicy;
 use mumble_protocol::transport::tcp::{TcpConfig, TcpTransport};
 use mumble_protocol::transport::udp::CryptState;
 use mumble_protocol::transport::voice_crypt::VoiceCrypt;
@@ -57,7 +58,9 @@ impl Peer {
         let config = TcpConfig {
             server_host: "127.0.0.1".into(),
             server_port: port(),
-            accept_invalid_certs: true,
+            // A throw-away test server with a fresh self-signed certificate:
+            // there is no user to ask, and nothing worth protecting.
+            server_trust: ServerCertPolicy::InsecureAcceptAny,
             client_cert_pem: None,
             client_key_pem: None,
         };

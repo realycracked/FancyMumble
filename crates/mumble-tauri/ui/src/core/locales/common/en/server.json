@@ -434,5 +434,17 @@
       "anywhere": "Default landing",
       "refresh": "Refresh"
     }
+  },
+  "serverTrust": {
+    "titleUnknown": "First contact with this server",
+    "titleChanged": "Warning: this server's certificate has changed",
+    "explainUnknown": "Fancy Mumble does not know this server yet, and no public authority vouches for its certificate. If it is the server you meant to reach, trust it: its fingerprint will be remembered and checked on every connection. If you can, compare it with the one the server's administrator gives you.",
+    "explainChanged": "The certificate no longer matches the one you trusted before. This happens when a server is reinstalled, but also when someone intercepts the connection to read or alter what you send, passwords included. Only accept if the server's administrator confirms the change.",
+    "server": "Server",
+    "remembered": "Fingerprint you trusted before",
+    "presented": "Fingerprint presented now (SHA-256)",
+    "trust": "Trust this server",
+    "replace": "Replace and trust the new certificate",
+    "notTrusted": "Not connected: the server's certificate is not trusted."
   }
 }

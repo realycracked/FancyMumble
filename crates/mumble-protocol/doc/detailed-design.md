@@ -124,7 +124,8 @@ handles both transports uniformly.
 |-------|------|---------|-------------|
 | `server_host` | `String` | `"localhost"` | Hostname or IP of the Mumble server |
 | `server_port` | `u16` | `64738` | TCP port |
-| `accept_invalid_certs` | `bool` | `true` | Accept self-signed TLS certificates |
+| `server_trust` | `ServerCertPolicy` | `TrustOnFirstUse { pinned: None }` | How the server certificate is checked (see below) |
+| `client_cert_pem` / `client_key_pem` | `Option<Vec<u8>>` | `None` | Client certificate presented during the handshake |
 
 #### TcpTransport
 
@@ -147,11 +148,27 @@ for concurrent read/write without synchronization.
 
 #### TLS Configuration
 
-- When `accept_invalid_certs` is `true`, an `InsecureVerifier` is used
-  that accepts all server certificates (necessary for the vast majority
-  of Mumble servers which use self-signed certificates).
-- When `false`, the system root certificate store (via `webpki-roots`) is
-  used for proper certificate verification.
+Trust on first use, as SSH does it (`src/transport/server_trust.rs`):
+
+- `TrustOnFirstUse { pinned: None }` (the default) accepts a certificate the
+  public authorities (`webpki-roots`) validate for the host name. Anything
+  else - the self-signed certificate most Mumble servers use - fails with
+  `Error::UntrustedServer(UntrustedServer::Unknown { presented })`, carrying
+  the SHA-256 fingerprint for the user to decide on.
+- `TrustOnFirstUse { pinned: Some(fp) }` accepts only the certificate whose
+  fingerprint is `fp`, even over a publicly valid one. A different one fails
+  with `UntrustedServer::Changed { expected, presented }`.
+- `InsecureAcceptAny` accepts any certificate. For integration tests against
+  a throw-away server only; never a default.
+- In every mode the handshake signature is verified against the presented
+  certificate's key (`rustls::crypto::verify_tls12_signature` /
+  `verify_tls13_signature`), so a copied certificate is useless without its
+  private key.
+- `KnownServers` stores the fingerprints the user agreed to, keyed by
+  `host:port`, in `known_servers.json` (written to a temporary file, then
+  renamed into place).
+- The error's text form is `CERT_UNKNOWN|<presented>` or
+  `CERT_CHANGED|<expected>|<presented>`, which is what the frontend parses.
 
 ### 3.2 TCP Codec (Wire Framing)
 

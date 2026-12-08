@@ -31,6 +31,7 @@ use std::time::Duration;
 use mumble_protocol::client::{MumbleVersion, version_announcement};
 use mumble_protocol::message::ControlMessage;
 use mumble_protocol::proto::fancy;
+use mumble_protocol::transport::server_trust::ServerCertPolicy;
 use mumble_protocol::transport::tcp::{TcpConfig, TcpTransport};
 
 use crate::state::{LiverySnapshot, data_uri, to_snapshot};
@@ -56,15 +57,21 @@ const MAX_FRAMES: usize = 32;
 /// it accepted the frame and sent something else, which is what a non-Fancy
 /// server does with a message type it does not know. `Err` is a failure to ask
 /// at all - unreachable, TLS refused, or out of time.
+///
+/// The server's certificate is held to the same rule as a real connection: a
+/// server the user has not agreed to trust is not asked anything, so its
+/// livery is not drawn on the connect screen as though it were vouched for.
 #[tauri::command]
 pub(crate) async fn probe_livery(
+    app: tauri::AppHandle,
     host: String,
     port: u16,
     have_keys: Option<Vec<String>>,
 ) -> Result<Option<LiverySnapshot>, String> {
+    let server_trust = crate::server_cert_policy(&app, &host, port);
     tokio::time::timeout(
         PROBE_TIMEOUT,
-        ask(host, port, have_keys.unwrap_or_default()),
+        ask(host, port, server_trust, have_keys.unwrap_or_default()),
     )
     .await
     .map_err(|_| "the server did not answer in time".to_owned())?
@@ -73,11 +80,13 @@ pub(crate) async fn probe_livery(
 async fn ask(
     host: String,
     port: u16,
+    server_trust: ServerCertPolicy,
     have_keys: Vec<String>,
 ) -> Result<Option<LiverySnapshot>, String> {
     let config = TcpConfig {
         server_host: host,
         server_port: port,
+        server_trust,
         // No client certificate. A probe is deliberately anonymous: presenting
         // the user's identity to every server on the connect screen would tell
         // each of them who is browsing, which is more than the user asked.
@@ -185,9 +194,16 @@ mod tests {
         // `lib.rs` does this at startup; a test binary is its own process.
         let _ = rustls::crypto::ring::default_provider().install_default();
         let (host, port) = addr.rsplit_once(':').expect("host:port");
-        let answer = probe_livery(host.to_owned(), port.parse().expect("a port"), None)
-            .await
-            .expect("the probe ran");
+        // A test server's certificate is a throw-away; there is no user here
+        // to ask whether to trust it.
+        let answer = ask(
+            host.to_owned(),
+            port.parse().expect("a port"),
+            ServerCertPolicy::InsecureAcceptAny,
+            Vec::new(),
+        )
+        .await
+        .expect("the probe ran");
         println!("{answer:#?}");
         let doc = answer.expect("a document from an unauthenticated query");
         assert!(

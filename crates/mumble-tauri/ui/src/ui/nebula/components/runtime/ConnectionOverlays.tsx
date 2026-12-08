@@ -18,7 +18,7 @@ import { useAppStore } from "@core/store";
 import { TID } from "@core/testids";
 import { usePasswordPrompt } from "@standard/hooks/usePasswordPrompt";
 import { SectionLabel, Stack } from "../primitives";
-import { radius } from "../../tokens";
+import { NEBULA_MONO, radius } from "../../tokens";
 
 /**
  * Password / two-factor challenge raised mid-connect by the backend.
@@ -212,6 +212,84 @@ function ConnectionChallenge() {
   );
 }
 
+/** One labelled fingerprint, set so it can be read out and compared. */
+function Fingerprint({ label, value, struck }: { label: string; value: string; struck?: boolean }) {
+  return (
+    <Box>
+      <Typography sx={(theme) => ({ fontSize: 10.5, color: theme.palette.nebula.muted })}>{label}</Typography>
+      <Typography
+        sx={{
+          fontFamily: NEBULA_MONO,
+          fontSize: 11.5,
+          wordBreak: "break-all",
+          userSelect: "all",
+          textDecoration: struck ? "line-through" : undefined,
+          opacity: struck ? 0.7 : 1,
+        }}
+      >
+        {value}
+      </Typography>
+    </Box>
+  );
+}
+
+/**
+ * The server's TLS certificate is not one the user agreed to: show its
+ * fingerprint and ask. A first contact is information; a certificate that
+ * changed is a warning, and accepting it is worded as replacing the old one.
+ */
+function ServerTrustChallenge() {
+  const { t } = useTranslation(["server", "common"]);
+  const prompt = useAppStore((state) => state.serverTrustPrompt);
+  if (!prompt) return null;
+  const { problem } = prompt;
+  const changed = problem.kind === "changed";
+  const dismiss = () => useAppStore.getState().dismissServerTrustPrompt();
+
+  return (
+    // No `onClose`: Escape and a click outside both stay inert. This is not a
+    // question to answer by accident, and Cancel is one click away.
+    <Dialog open maxWidth="sm" fullWidth data-testid="server-trust-dialog">
+      <DialogTitle sx={{ pb: 0 }}>
+        <Typography
+          sx={(theme) => ({
+            fontSize: 15,
+            fontWeight: 600,
+            color: changed ? theme.palette.error.main : undefined,
+          })}
+        >
+          {changed ? t("server:serverTrust.titleChanged") : t("server:serverTrust.titleUnknown")}
+        </Typography>
+      </DialogTitle>
+      <DialogContent>
+        <Stack gap={1.5} sx={{ pt: 1 }}>
+          <Alert severity={changed ? "error" : "info"} variant={changed ? "filled" : "standard"}>
+            {changed ? t("server:serverTrust.explainChanged") : t("server:serverTrust.explainUnknown")}
+          </Alert>
+          <Fingerprint label={t("server:serverTrust.server")} value={`${prompt.host}:${prompt.port}`} />
+          {problem.kind === "changed" && (
+            <Fingerprint label={t("server:serverTrust.remembered")} value={problem.expected} struck />
+          )}
+          <Fingerprint label={t("server:serverTrust.presented")} value={problem.fingerprint} />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={dismiss} autoFocus>
+          {t("common:actions.cancel")}
+        </Button>
+        <Button
+          variant="contained"
+          color={changed ? "error" : "primary"}
+          data-testid="server-trust-accept"
+          onClick={() => void useAppStore.getState().trustServerAndReconnect()}
+        >
+          {changed ? t("server:serverTrust.replace") : t("server:serverTrust.trust")}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 /** Banner shown while the client is waiting out a reconnect backoff. */
 function ReconnectBanner() {
   const { t } = useTranslation(["nebulaConnect", "common"]);
@@ -298,6 +376,7 @@ export function ConnectionOverlays() {
     <>
       <ReconnectBanner />
       <ConnectionChallenge />
+      <ServerTrustChallenge />
     </>
   );
 }

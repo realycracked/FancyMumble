@@ -4,6 +4,8 @@
 //! `std::result::Result<T, Error>` using the library-local [`Error`] enum.
 use std::io;
 
+use crate::transport::server_trust::UntrustedServer;
+
 /// All errors that can occur within the mumble-protocol library.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -14,6 +16,15 @@ pub enum Error {
     /// A TLS handshake or record-layer error.
     #[error("TLS error: {0}")]
     Tls(#[from] rustls::Error),
+
+    /// The server's TLS certificate is not, or no longer, one the user trusts.
+    ///
+    /// Not a failure to report and forget: it carries the fingerprints the
+    /// user needs to see to decide whether to trust the server. Its text is
+    /// the `CERT_UNKNOWN|...` / `CERT_CHANGED|...` form documented on
+    /// [`UntrustedServer`].
+    #[error(transparent)]
+    UntrustedServer(#[from] UntrustedServer),
 
     /// Failed to decode a protobuf message from the wire.
     #[error("Protobuf decode error: {0}")]
@@ -100,6 +111,14 @@ mod tests {
     fn error_display_invalid_state() {
         let err = Error::InvalidState("bad".into());
         assert!(format!("{err}").contains("bad"));
+    }
+
+    #[test]
+    fn error_display_untrusted_server_is_the_parseable_form() {
+        let err = Error::from(UntrustedServer::Unknown {
+            presented: "AA:BB".into(),
+        });
+        assert_eq!(format!("{err}"), "CERT_UNKNOWN|AA:BB");
     }
 
     #[test]

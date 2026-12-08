@@ -29,8 +29,12 @@ use mumble_protocol::client::{self, ClientConfig, ClientHandle};
 use mumble_protocol::command::{
     Authenticate, Disconnect, JoinChannel, SendTextMessage, SetSelfMute,
 };
+use mumble_protocol::error::Error as ProtocolError;
 use mumble_protocol::message::UdpMessage;
 use mumble_protocol::proto::mumble_udp;
+use mumble_protocol::transport::server_trust::{
+    KNOWN_SERVERS_FILE, KnownServers, ServerCertPolicy,
+};
 use mumble_protocol::transport::tcp::TcpConfig;
 use mumble_protocol::transport::udp::UdpConfig;
 
@@ -165,11 +169,18 @@ impl AppCore {
             Some((cert, key)) => (Some(cert.into_bytes()), Some(key.into_bytes())),
             None => (None, None),
         };
+        // This client has no dialog to ask with, so it only connects to a
+        // server the public authorities vouch for, or one whose fingerprint
+        // the user already accepted in the full client: both read the same
+        // `known_servers.json` in the shared config directory.
+        let pinned = crate::store::config_dir()
+            .map(|dir| KnownServers::at(dir.join(KNOWN_SERVERS_FILE)))
+            .and_then(|store| store.get(&host, port));
         let config = ClientConfig {
             tcp: TcpConfig {
                 server_host: host.clone(),
                 server_port: port,
-                accept_invalid_certs: true,
+                server_trust: ServerCertPolicy::TrustOnFirstUse { pinned },
                 client_cert_pem,
                 client_key_pem,
             },
@@ -197,6 +208,17 @@ impl AppCore {
                 let mut sh = self.lock();
                 sh.client = Some(client);
                 sh.event_loop = Some(join);
+            }
+            Err(ProtocolError::UntrustedServer(untrusted)) => {
+                ui_log(
+                    &ui,
+                    format!(
+                        "server certificate not trusted (SHA-256 {}); accept it in the full \
+                         interface first, then connect again",
+                        untrusted.presented()
+                    ),
+                );
+                ui_set_status(&ui, "error: untrusted server certificate".to_owned());
             }
             Err(e) => ui_set_status(&ui, format!("error: {e}")),
         }
