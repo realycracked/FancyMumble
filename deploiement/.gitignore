@@ -1,0 +1,7 @@
+# Le vrai fichier de secrets ne doit jamais être publié.
+.env
+# Le modèle, lui, doit être versionné (la règle générale du dépôt ignore `.env.*`).
+!.env.exemple
+# Archives de sauvegarde, si quelqu'un les range ici par erreur.
+*.tar.gz
+*.partiel

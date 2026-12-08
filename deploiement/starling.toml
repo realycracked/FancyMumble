@@ -1,0 +1,116 @@
+# Configuration de Starling pour un petit groupe privé (2 à 5 potes).
+#
+# Ce fichier est un MODÈLE : il ne contient aucun secret. Au démarrage,
+# `demarrage.sh` remplace le marqueur du mot de passe (une seule ligne, plus
+# bas) par la valeur de MOT_DE_PASSE_SERVEUR lue dans `.env`.
+#
+# Starling part de ses réglages par défaut et n'applique que ce qui est écrit
+# ici. Une clé inconnue fait échouer le démarrage : une faute de frappe se
+# voit tout de suite dans le journal.
+#
+# Après une modification :  docker compose up -d --force-recreate starling
+#
+# À savoir : un réglage de [instances.settings] changé plus tard depuis
+# l'interface d'administration du client « gagne » sur ce fichier.
+
+
+# -- Où Starling range ses données -------------------------------------------
+
+[runtime]
+# Le volume Docker `starling-donnees`. Bases, certificat, clés : tout est là.
+data_dir = "/var/lib/starling"
+
+
+# -- Le serveur --------------------------------------------------------------
+
+[[instances]]
+id = 1
+# Nom du serveur et du salon racine (au premier démarrage seulement : ensuite,
+# on renomme le salon depuis le client).
+name = "Les Potes"
+# Port des clients, TCP et UDP. 64738 est le port standard de Mumble.
+port = 64738
+
+
+[instances.settings]
+
+# Mot de passe du serveur, OBLIGATOIRE pour entrer. Ne rien écrire ici :
+# la valeur vient de `.env`. Avec un mot de passe, le serveur n'est jamais
+# publié dans la liste publique des serveurs Mumble.
+password = "@@MOT_DE_PASSE_SERVEUR@@"
+
+# Nombre maximal de personnes connectées en même temps.
+max_users = 10
+
+# Message affiché à la connexion (HTML simple).
+welcome_text = "<b>Bienvenue chez les potes !</b><br>Serveur vocal privé. Sois sympa, et ne donne le mot de passe à personne sans demander au groupe."
+
+# Un lien d'invitation ne dispense PAS du mot de passe. Les invitations
+# restent réservées aux administrateurs (réglage par défaut).
+invites = "admins"
+invite_skips_password = false
+
+# On n'exige pas de certificat côté client : le pont Discord (un robot) n'en a
+# pas forcément. Les clients Mumble en créent un tout seuls de toute façon.
+cert_required = false
+
+# Voix : 72 000 bit/s par personne qui parle, la valeur par défaut de Mumble.
+max_bandwidth = 72000
+
+# Historique du chat texte : nombre de jours gardés avant effacement.
+log_days = 90
+# Les petites images passent directement dans les messages (131 072 octets max).
+image_message_length = 131072
+
+# Messages vocaux enregistrés : désactivés, car ils ont besoin du service de
+# fichiers, qui est coupé ci-dessous.
+allow_voice_messages = false
+
+
+# -- Partage de fichiers : coupé pour la v1 ----------------------------------
+#
+# Le service « files » a besoin d'un port de plus, ouvert sur Internet, en HTTP
+# non chiffré. Sans ce port, les envois seraient acceptés puis chaque
+# téléchargement échouerait. On le coupe donc franchement.
+# Pour l'activer plus tard : voir le guide, partie « Options ».
+
+[services.files]
+enabled = false
+
+# Version « activée » (remplacer le bloc ci-dessus, et ouvrir le port 64739/TCP) :
+# [services.files]
+# enabled    = true
+# listen     = "0.0.0.0:64739"
+# public_url = "http://ADRESSE_IP_PUBLIQUE:64739"
+# max_upload = "50MiB"
+# [services.files.options]
+# max_total_storage = "5GiB"
+
+
+# -- Partage d'écran ---------------------------------------------------------
+#
+# Rien à régler : sans `public_url`, Starling annonce aux clients qu'il n'a pas
+# de relais vidéo, et aucun port n'est ouvert pour ça.
+# Pour l'activer plus tard (ouvrir aussi le port 64740/UDP) :
+# [services.screenshare]
+# public_url = "ADRESSE_IP_PUBLIQUE:64740"
+# options = { media_port = "64740" }
+
+
+# -- Extensions --------------------------------------------------------------
+#
+# L'image embarque deux extensions. « live-doc » (documents partagés) écoute
+# sur un port à part (64740/TCP) que nous n'ouvrons pas : on la coupe pour ne
+# pas afficher une fonction qui ne marcherait pas. « friends » reste active.
+
+[services.plugins.options]
+"plugin.fancy-live-doc.enabled" = "false"
+
+
+# -- Journal -----------------------------------------------------------------
+#
+# Qui s'est connecté, ce qui a été refusé, ce qu'un admin a changé.
+# Il part dans `docker compose logs`, dont la taille est limitée par Docker.
+
+[logging]
+level = "info"
