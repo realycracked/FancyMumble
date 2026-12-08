@@ -4,7 +4,6 @@
   "windows": ["draw-overlay"],
   "permissions": [
     "core:default",
-    "core:window:allow-close",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "store:default"

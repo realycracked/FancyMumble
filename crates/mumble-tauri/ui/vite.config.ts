@@ -1,8 +1,22 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 
 const port = Number(process.env.VITE_PORT) || 1420;
+
+/**
+ * The enforced production policy, read out of `tauri.conf.json`
+ * (`app.security.csp`) so the report-only copy below cannot drift from it.
+ */
+function productionCsp(): string {
+  const conf = JSON.parse(
+    readFileSync(fileURLToPath(new URL("../tauri.conf.json", import.meta.url)), "utf8"),
+  ) as { app: { security: { csp: Record<string, string | string[]> } } };
+  return Object.entries(conf.app.security.csp)
+    .map(([directive, sources]) => `${directive} ${Array.isArray(sources) ? sources.join(" ") : sources}`)
+    .join("; ");
+}
 
 export default defineConfig({
   plugins: [react()],
@@ -24,30 +38,18 @@ export default defineConfig({
   server: {
     port,
     strictPort: true,
-    // Report-only Content-Security-Policy for tuning before enforcement.
-    // Served by the Vite dev server, so it is active inside the Tauri
-    // webview during `tauri dev` and logs violations (and fires
-    // `securitypolicyviolation` events) WITHOUT blocking anything.  It
-    // mirrors the policy intended for production; once the console is
-    // clean - ignoring Vite's own HMR inline-script / eval reports, which
-    // do not exist in the bundled production build - promote this string
-    // to the enforcing `app.security.csp` field in tauri.conf.json.
+    // Report-only copy of the production Content-Security-Policy.
+    //
+    // Tauri enforces `app.security.csp` only on the bundled app: under
+    // `tauri dev` the page comes from this dev server and gets no policy from
+    // Tauri at all (`devCsp` included). Serving the same policy here as
+    // report-only makes the webview log every violation (and fire
+    // `securitypolicyviolation`) WITHOUT blocking anything, so a new feature
+    // that would break in a release build shows up in the dev console first.
+    // Expect one report for Vite's own inline React-refresh preamble, which
+    // does not exist in the production build. See docs/securite-tauri.md.
     headers: {
-      "Content-Security-Policy-Report-Only": [
-        "default-src 'self'",
-        "script-src 'self'",
-        "object-src 'none'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src * data: blob: asset: http://asset.localhost",
-        // `asset:` is spelled out because `*` does not cover a custom scheme
-        // in WebKit; a saved file played from one is refused under a bare `*`.
-        "media-src * data: blob: asset: http://asset.localhost",
-        "font-src 'self' data:",
-        "connect-src * ws: wss: ipc: http://ipc.localhost",
-        "frame-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-      ].join("; "),
+      "Content-Security-Policy-Report-Only": productionCsp(),
     },
     host: true,
     hmr: {
