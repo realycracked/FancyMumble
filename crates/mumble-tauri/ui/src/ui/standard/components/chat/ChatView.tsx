@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAppStore, liveDocKey } from "@core/store";
 import { myFilesAvailable } from "../fileserver/fileServerMe";
 import { PLUGIN_NAME_CALENDAR, PLUGIN_NAME_LIVE_DOC } from "@core/constants/pluginData";
+import { RICH_PRESENCE_AVAILABLE } from "@core/constants/forkPolicy";
 import type { ChatMessage, TimeFormat, LiveDocDocLink } from "@core/types";
 import { getPreferences } from "@core/preferencesStorage";
 import { loadPersonalization, type PersonalizationData } from "../../personalizationStorage";
@@ -1235,7 +1236,7 @@ export default function ChatView({
             onPinnedMessages={handleOpenPinnedPanel}
             hasNewDownloads={unseenDownloadCount > 0}
             onDownloads={handleOpenDownloadsPanel}
-            onRichPresence={handleOpenRichPresencePanel}
+            onRichPresence={RICH_PRESENCE_AVAILABLE ? handleOpenRichPresencePanel : undefined}
             onOpenCalendar={calendarActive ? handleOpenCalendar : undefined}
             onMySharedFiles={
               myFilesAvailable(fileServerKind, fileServerConfig) ? handleOpenMySharedFiles : undefined

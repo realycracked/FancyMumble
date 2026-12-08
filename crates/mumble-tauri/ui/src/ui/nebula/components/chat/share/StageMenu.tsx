@@ -51,7 +51,9 @@ export interface StageMenuBroadcast {
   readonly screenshotsAllowed?: boolean;
   readonly onToggleScreenshots?: () => void;
   readonly overlayOn: boolean;
-  readonly onToggleOverlay: () => void;
+  /** Undefined in a build that keeps the desktop overlay off altogether; the
+   *  row is then not drawn, since no machine running that build could use it. */
+  readonly onToggleOverlay?: () => void;
   /** Why the desktop overlay cannot be placed here, where it cannot. The row
    *  stays and explains itself rather than vanishing, so the feature is still
    *  discoverable on a machine that cannot run it. */
@@ -231,7 +233,7 @@ export function StageMenu({
           <Value>{broadcast.screenshotsAllowed ? t("nebulaChat:share.on") : t("nebulaChat:share.off")}</Value>
         </MenuItem>
       )}
-      {broadcast && (
+      {broadcast?.onToggleOverlay && (
         <MenuItem
           sx={ITEM}
           role="menuitemcheckbox"

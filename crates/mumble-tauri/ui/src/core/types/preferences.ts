@@ -262,7 +262,9 @@ export type NotificationEvent =
   | "userLeaveChannel"
   | "streamStart"
   | "voiceActivity"
-  | "selfMuted";
+  | "selfMuted"
+  /** We deafened or undeafened ourselves. Server-side deafening is not this. */
+  | "selfDeafened";
 
 /** Configuration for a single notification event. */
 export interface NotificationEventConfig {

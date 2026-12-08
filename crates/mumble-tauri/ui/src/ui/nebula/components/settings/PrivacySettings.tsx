@@ -1,6 +1,7 @@
 import { Box } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@core/store";
+import { RICH_PRESENCE_AVAILABLE } from "@core/constants/forkPolicy";
 import { Banner, GroupRule, GroupTitle, PageTitle, ToggleRow } from "./controls";
 import { NotepadSettings } from "./NotepadSettings";
 import { usePreferenceSettings } from "./usePreferenceSettings";
@@ -126,14 +127,16 @@ export function PrivacySettings() {
         onChange={() => toggle("streamerMode")}
       />
 
-      <ToggleRow
-        title={t("privacy.richPresence")}
-        hint={t("privacy.richPresenceHint")}
-        checked={prefs.enableRichPresence}
-        onChange={() => toggle("enableRichPresence")}
-      />
+      {RICH_PRESENCE_AVAILABLE && (
+        <ToggleRow
+          title={t("privacy.richPresence")}
+          hint={t("privacy.richPresenceHint")}
+          checked={prefs.enableRichPresence}
+          onChange={() => toggle("enableRichPresence")}
+        />
+      )}
 
-      {prefs.enableRichPresence && (
+      {RICH_PRESENCE_AVAILABLE && prefs.enableRichPresence && (
         <Box sx={{ pl: "14px" }}>
           <ToggleRow
             title={t("privacy.richPresenceArtwork")}

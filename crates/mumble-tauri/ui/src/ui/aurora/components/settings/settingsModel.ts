@@ -1,3 +1,4 @@
+import { RICH_PRESENCE_AVAILABLE } from "@core/constants/forkPolicy";
 import type { UserPreferences } from "@core/types";
 
 export type SettingsSectionId =
@@ -155,8 +156,8 @@ export const sectionPreferenceKeys: Record<SettingsSectionId, Array<keyof UserPr
     "disableLinkPreviews",
     "enableExternalEmbeds",
     "streamerMode",
-    "enableRichPresence",
-    "richPresenceArtwork",
+    // Listed only where the build can run the listener (see `forkPolicy.ts`).
+    ...(RICH_PRESENCE_AVAILABLE ? (["enableRichPresence", "richPresenceArtwork"] as const) : []),
     "persistDms",
     "enableDualPath",
   ],

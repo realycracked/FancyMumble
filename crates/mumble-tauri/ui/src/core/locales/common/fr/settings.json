@@ -306,6 +306,8 @@
     "evtVoiceActivityDesc": "Quelqu'un a commencé à parler dans votre canal",
     "evtSelfMuted": "Micro coupé (par vous-même)",
     "evtSelfMutedDesc": "Vous avez coupé ou réactivé votre microphone",
+    "evtSelfDeafened": "Son coupé (par vous-même)",
+    "evtSelfDeafenedDesc": "Vous avez coupé ou réactivé le son (sourdine)",
     "welcomeMessage": "Message de bienvenue",
     "welcomeMessageHint": "Afficher le message de bienvenue du serveur dans une fenêtre après la connexion.",
     "welcomeHide": "Masquer",
@@ -709,7 +711,8 @@
     "fileServer": "Serveur de fichiers",
     "serverSettings": "Paramètres du serveur",
     "welcome": "Message d'accueil",
-    "auditLog": "Journal d'audit"
+    "auditLog": "Journal d'audit",
+    "invites": "Invitations"
   },
   "audit": {
     "halfViewer": "Visionneuse",

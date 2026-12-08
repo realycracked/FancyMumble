@@ -2,18 +2,23 @@ import { useTranslation } from "react-i18next";
 import { Toggle } from "./SharedControls";
 import styles from "./SettingsPage.module.css";
 import { registerSettings } from "@core/features/settings/settingsSearchRegistry";
+import { RICH_PRESENCE_AVAILABLE } from "@core/constants/forkPolicy";
 import type { PresenceStatus } from "@core/types";
 
-registerSettings("privacy")
+const privacySearch = registerSettings("privacy")
   .add("privacy.dualPath", ["encryption"])
   .add("privacy.readReceipts")
   .add("privacy.typingIndicators", ["typing"])
   .add("privacy.osmMaps", ["maps", "geolocation", "openstreetmap"])
   .add("privacy.linkPreviews", ["embeds", "previews"])
   .add("privacy.externalEmbeds", ["youtube", "watch together"])
-  .add("privacy.streamerMode", ["stream", "hide ip"])
-  .add("privacy.richPresence", ["discord", "rich presence", "game activity", "playing"])
-  .add("privacy.richPresenceArtwork", ["discord", "artwork", "game art", "cover"]);
+  .add("privacy.streamerMode", ["stream", "hide ip"]);
+// Searchable only where the panel draws them (see `forkPolicy.ts`).
+if (RICH_PRESENCE_AVAILABLE) {
+  privacySearch
+    .add("privacy.richPresence", ["discord", "rich presence", "game activity", "playing"])
+    .add("privacy.richPresenceArtwork", ["discord", "artwork", "game art", "cover"]);
+}
 
 export function PrivacyPanel({
   enableDualPath,
@@ -174,27 +179,29 @@ export function PrivacyPanel({
         </div>
       </section>
 
-      <section className={styles.section}>
-        <div className={styles.toggleRow}>
-          <div className={styles.toggleInfo}>
-            <h3 className={styles.sectionTitle}>{t("privacy.richPresence")}</h3>
-            <p className={styles.fieldHint}>{t("privacy.richPresenceHint")}</p>
-          </div>
-          <Toggle checked={enableRichPresence} onChange={onToggleRichPresence} />
-        </div>
-        {enableRichPresence && (
-          <>
-            <div className={styles.toggleRow}>
-              <div className={styles.toggleInfo}>
-                <h3 className={styles.sectionTitle}>{t("privacy.richPresenceArtwork")}</h3>
-                <p className={styles.fieldHint}>{t("privacy.richPresenceArtworkHint")}</p>
-              </div>
-              <Toggle checked={richPresenceArtwork} onChange={onToggleRichPresenceArtwork} />
+      {RICH_PRESENCE_AVAILABLE && (
+        <section className={styles.section}>
+          <div className={styles.toggleRow}>
+            <div className={styles.toggleInfo}>
+              <h3 className={styles.sectionTitle}>{t("privacy.richPresence")}</h3>
+              <p className={styles.fieldHint}>{t("privacy.richPresenceHint")}</p>
             </div>
-            {bridgeNote && <div className={styles.warningBannerMuted}>{bridgeNote}</div>}
-          </>
-        )}
-      </section>
+            <Toggle checked={enableRichPresence} onChange={onToggleRichPresence} />
+          </div>
+          {enableRichPresence && (
+            <>
+              <div className={styles.toggleRow}>
+                <div className={styles.toggleInfo}>
+                  <h3 className={styles.sectionTitle}>{t("privacy.richPresenceArtwork")}</h3>
+                  <p className={styles.fieldHint}>{t("privacy.richPresenceArtworkHint")}</p>
+                </div>
+                <Toggle checked={richPresenceArtwork} onChange={onToggleRichPresenceArtwork} />
+              </div>
+              {bridgeNote && <div className={styles.warningBannerMuted}>{bridgeNote}</div>}
+            </>
+          )}
+        </section>
+      )}
     </>
   );
 }

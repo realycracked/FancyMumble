@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { GAME_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import { TauriEvent } from "@core/constants/tauriEvents";
 import { getPreferences, updatePreferences } from "@core/preferencesStorage";
 import type { GameOverlayMode, GameOverlayRule, GameOverlaySettings } from "@core/types/preferences";
@@ -104,9 +105,15 @@ function safeListen<T>(event: string, handler: (payload: T) => void): () => void
   }
 }
 
-/** The settings shape the Rust side accepts. */
+/**
+ * The settings shape the Rust side accepts.
+ *
+ * In a build that keeps the overlay off the mode sent is always "off", whatever
+ * the caller holds: the backend would refuse anything else, and asking it to is
+ * not something this side should ever be seen doing.
+ */
 const toBackendSettings = (settings: GameOverlaySettings) => ({
-  mode: settings.mode,
+  mode: GAME_OVERLAY_AVAILABLE ? settings.mode : "off",
   corner: settings.corner,
   hideFromCapture: settings.hideFromCapture,
   rules: settings.rules,
