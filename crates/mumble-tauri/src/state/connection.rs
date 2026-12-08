@@ -122,12 +122,15 @@ impl AppState {
                 tcp: TcpConfig {
                     server_host: host.clone(),
                     server_port: port,
-                    accept_invalid_certs: true,
+                    // Trust on first use: an unknown or changed certificate
+                    // fails the connect with `Error::UntrustedServer`, which
+                    // `handle_connect_result` hands to the frontend to ask.
+                    server_trust: crate::server_cert_policy(&app_handle, &host, port),
                     client_cert_pem,
                     client_key_pem,
                 },
                 udp: UdpConfig {
-                    server_host: host,
+                    server_host: host.clone(),
                     server_port: port,
                 },
                 force_tcp,
@@ -149,6 +152,8 @@ impl AppState {
                 ConnectResultCtx {
                     inner: &inner,
                     app_handle: &app_handle,
+                    host,
+                    port,
                     username,
                     credentials,
                     device,
@@ -437,6 +442,9 @@ fn device_for(
 struct ConnectResultCtx<'a> {
     inner: &'a SharedInner,
     app_handle: &'a AppHandle,
+    /// The server dialled, for a certificate the user is asked to trust.
+    host: String,
+    port: u16,
     username: String,
     credentials: Credentials,
     device: Option<command::AuthenticateDevice>,
@@ -460,6 +468,8 @@ async fn handle_connect_result(
     let ConnectResultCtx {
         inner,
         app_handle,
+        host,
+        port,
         username,
         credentials,
         device,
@@ -497,7 +507,7 @@ async fn handle_connect_result(
                     rebind_active(active_handle, registry);
                 }
                 let reason = format!("Failed to authenticate: {e}");
-                emit_session_rejected(app_handle, server_id, reason);
+                emit_session_rejected(app_handle, server_id, reason, None);
                 return;
             }
 
@@ -519,8 +529,17 @@ async fn handle_connect_result(
             if registry.activate_fallback(server_id) {
                 rebind_active(active_handle, registry);
             }
-            let reason = format!("Connection failed: {e}");
-            emit_session_rejected(app_handle, server_id, reason);
+            // An untrusted certificate is not a failure to report but a
+            // question for the user. Its reason is the bare parseable form
+            // (`CERT_UNKNOWN|...` / `CERT_CHANGED|...`), and the target rides
+            // along so the answer is stored for the server that asked.
+            let (reason, trust_target) = match &e {
+                mumble_protocol::error::Error::UntrustedServer(untrusted) => {
+                    (untrusted.to_string(), Some((host.as_str(), port)))
+                }
+                _ => (format!("Connection failed: {e}"), None),
+            };
+            emit_session_rejected(app_handle, server_id, reason, trust_target);
         }
     }
 }
@@ -528,7 +547,15 @@ async fn handle_connect_result(
 /// Emit `connection-rejected` (and matching `server-disconnected`) for
 /// a specific session id, ensuring the frontend can route the events
 /// to the correct tab without affecting other sessions.
-fn emit_session_rejected(app_handle: &AppHandle, server_id: ServerId, reason: String) {
+///
+/// `trust_target` is the `(host, port)` whose certificate was refused, when
+/// that is why; the frontend stores the user's answer under it.
+fn emit_session_rejected(
+    app_handle: &AppHandle,
+    server_id: ServerId,
+    reason: String,
+    trust_target: Option<(&str, u16)>,
+) {
     let id = server_id.to_string();
     let _ = app_handle.emit(
         "connection-rejected",
@@ -536,6 +563,8 @@ fn emit_session_rejected(app_handle: &AppHandle, server_id: ServerId, reason: St
             "serverId": id.clone(),
             "reason": reason.clone(),
             "reject_type": serde_json::Value::Null,
+            "certHost": trust_target.map(|(host, _)| host),
+            "certPort": trust_target.map(|(_, port)| port),
         }),
     );
     let _ = app_handle.emit(

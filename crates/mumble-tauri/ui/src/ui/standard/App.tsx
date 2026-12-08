@@ -39,6 +39,7 @@ import { DEFAULT_NOTIFICATION_SOUNDS } from "./pages/settings/NotificationsPanel
 import type { NotificationSoundSettings, AudioSettings } from "@core/types";
 import TitleBar from "./components/layout/TitleBar";
 import ConnectPage from "./pages/ConnectPage";
+import ServerTrustDialog from "./components/server/ServerTrustDialog";
 import LoadingSplash from "./components/elements/LoadingSplash";
 import { isUpdaterWindow } from "./updater";
 import UpdaterWindow from "./updater/UpdaterWindow";
@@ -452,6 +453,9 @@ function MainApp() {
   return (
     <div className="app">
       <TitleBar />
+      {/* Over every route: a refused certificate can end a connect started
+          from the connect page, the chat page or an automatic reconnect. */}
+      <ServerTrustDialog />
       {joiningInvite && (
         <JoinInviteDialog
           invite={joiningInvite}

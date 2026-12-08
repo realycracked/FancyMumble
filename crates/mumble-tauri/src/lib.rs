@@ -82,6 +82,41 @@ pub(crate) fn e2e_data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf,
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
 
+/// The server certificate fingerprints the user agreed to.
+///
+/// Lives in the application's config directory, which is where the minimal
+/// qt6ui client looks for it too (`qt6ui/src/store.rs`, `config_dir`), so a
+/// server trusted in one client is trusted in the other. Honours the
+/// `FANCY_E2E_DATA_DIR` override for the same isolation reason as
+/// [`e2e_data_dir`].
+pub(crate) fn known_servers(
+    app: &tauri::AppHandle,
+) -> Result<mumble_protocol::transport::server_trust::KnownServers, String> {
+    use mumble_protocol::transport::server_trust::{KNOWN_SERVERS_FILE, KnownServers};
+    let dir = match std::env::var(constants::ENV_E2E_DATA_DIR) {
+        Ok(dir) if !dir.trim().is_empty() => std::path::PathBuf::from(dir),
+        _ => app.path().app_config_dir().map_err(|e| e.to_string())?,
+    };
+    Ok(KnownServers::at(dir.join(KNOWN_SERVERS_FILE)))
+}
+
+/// The policy a connection to `host:port` is made under: the fingerprint the
+/// user agreed to if there is one, the public authorities otherwise.
+///
+/// A store that cannot even be located counts as empty, so the worst it can do
+/// is ask the user again - never let a certificate through unasked.
+pub(crate) fn server_cert_policy(
+    app: &tauri::AppHandle,
+    host: &str,
+    port: u16,
+) -> mumble_protocol::transport::server_trust::ServerCertPolicy {
+    let pinned = known_servers(app)
+        .inspect_err(|e| tracing::warn!("no known servers store: {e}"))
+        .ok()
+        .and_then(|store| store.get(host, port));
+    mumble_protocol::transport::server_trust::ServerCertPolicy::TrustOnFirstUse { pinned }
+}
+
 /// Entry point for the Tauri application.
 ///
 /// Initialises the TLS crypto provider, sets up logging, registers all Tauri

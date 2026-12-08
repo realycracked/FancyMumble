@@ -55,6 +55,8 @@ pub(crate) mod scheduled_message;
 pub(crate) mod screenshare;
 pub(crate) mod server;
 pub(crate) mod server_settings;
+/// Remembering a server certificate the user agreed to trust.
+pub(crate) mod server_trust;
 pub(crate) mod servers;
 pub(crate) mod signal_bridge;
 /// Native stream viewer commands (Linux + opt-in Windows); loud stubs on

@@ -376,5 +376,17 @@
       "title": "Tout est prêt, {{name}} !",
       "hint": "Lancez-vous et connectez-vous à votre premier serveur."
     }
+  },
+  "serverTrust": {
+    "titleUnknown": "Premier contact avec ce serveur",
+    "titleChanged": "Attention : le certificat de ce serveur a changé",
+    "explainUnknown": "Fancy Mumble ne connaît pas encore ce serveur, et aucune autorité publique ne garantit son certificat. Si c'est bien le serveur que vous vouliez joindre, faites-lui confiance : son empreinte sera mémorisée et vérifiée à chaque connexion. Si possible, comparez-la avec celle que vous donne l'administrateur du serveur.",
+    "explainChanged": "Le certificat ne correspond plus à celui que vous aviez accepté. Cela arrive quand le serveur a été réinstallé, mais aussi quand quelqu'un intercepte la connexion pour lire ou modifier ce que vous envoyez, mots de passe compris. N'acceptez que si l'administrateur du serveur vous confirme le changement.",
+    "server": "Serveur",
+    "remembered": "Empreinte acceptée auparavant",
+    "presented": "Empreinte présentée maintenant (SHA-256)",
+    "trust": "Faire confiance à ce serveur",
+    "replace": "Remplacer et faire confiance au nouveau certificat",
+    "notTrusted": "Non connecté : le certificat du serveur n'est pas approuvé."
   }
 }

@@ -18,6 +18,8 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         super::connection::connect,
         super::connection::disconnect,
         super::connection::get_status,
+        // Stores the certificate fingerprint the user agreed to trust.
+        super::server_trust::trust_server_certificate,
         super::servers::list_servers,
         super::servers::get_active_server,
         super::servers::set_active_server,
