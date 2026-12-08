@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Box, Button, MenuItem, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@core/store";
+import { GAME_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import {
   DEFAULT_SHORTCUTS,
   applyChangedShortcut,
@@ -171,7 +172,10 @@ export function ShortcutsSettings() {
 
       {GROUPS.map((group) => {
         const bindings = group.bindings.filter(
-          (binding) => isExpert || !("expertOnly" in binding && binding.expertOnly),
+          (binding) =>
+            (isExpert || !("expertOnly" in binding && binding.expertOnly)) &&
+            // A hotkey for an overlay the build does not have would bind nothing.
+            (GAME_OVERLAY_AVAILABLE || binding.key !== "toggleGameOverlay"),
         );
         if (bindings.length === 0) return null;
         return (

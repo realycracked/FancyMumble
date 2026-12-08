@@ -388,5 +388,63 @@
     "trust": "Faire confiance à ce serveur",
     "replace": "Remplacer et faire confiance au nouveau certificat",
     "notTrusted": "Non connecté : le certificat du serveur n'est pas approuvé."
+  },
+  "invites": {
+    "menuItem": "Inviter des personnes…",
+    "title": "Inviter des personnes sur {{place}}",
+    "thisServer": "ce serveur",
+    "lifetime": "Expire après",
+    "lifetime1h": "1 heure",
+    "lifetime1d": "1 jour",
+    "lifetime7d": "7 jours",
+    "lifetime30d": "30 jours",
+    "never": "Jamais",
+    "uses": "Nombre maximal d'utilisations",
+    "noLimit": "Sans limite",
+    "usesCount_one": "{{count}} personne",
+    "usesCount_other": "{{count}} personnes",
+    "create": "Créer le lien",
+    "creating": "Création…",
+    "link": "Lien d'invitation",
+    "copy": "Copier",
+    "copied": "Copié",
+    "skipsPassword": "Toute personne qui a ce lien peut rejoindre le serveur sans son mot de passe.",
+    "needsPassword": "Les personnes qui suivent ce lien devront quand même saisir le mot de passe du serveur.",
+    "expiresOn": "Expire le {{when}}",
+    "neverExpires": "N'expire jamais",
+    "usedOf": "Utilisations : {{uses}} sur {{max}}",
+    "usedBy": "Utilisations : {{uses}}",
+    "refused": {
+      "permission": "Vous n'avez pas le droit de créer des invitations ici.",
+      "limit": "Vous avez déjà autant d'invitations ouvertes que vous y avez droit. Révoquez-en une d'abord.",
+      "unavailable": "Les invitations sont désactivées sur ce serveur.",
+      "other": "Le serveur n'a pas pu faire cela.",
+      "noAnswer": "Ce serveur ne prend pas en charge les liens d'invitation."
+    },
+    "join": {
+      "eyebrow": "Invitation",
+      "title": "Rejoindre {{server}}",
+      "body": "Vous avez reçu une invitation. Choisissez le nom que vous voulez y utiliser.",
+      "name": "Votre nom",
+      "certificate": "Certificat",
+      "join": "Rejoindre",
+      "joining": "Connexion…",
+      "anonymous": "Anonyme",
+      "invalid": "Ce lien d'invitation ne fonctionne pas."
+    },
+    "admin": {
+      "tab": "Invitations",
+      "intro": "Tous les liens d'invitation ouverts sur ce serveur. Qui peut en créer, combien de temps ils durent et s'ils dispensent du mot de passe se règle dans Paramètres du serveur → Invitations.",
+      "off": "Les invitations sont désactivées. Activez-les dans Paramètres du serveur → Invitations.",
+      "empty": "Aucune invitation ouverte.",
+      "code": "Code",
+      "channel": "Canal",
+      "creator": "Créée par",
+      "expires": "Expire",
+      "uses": "Utilisations",
+      "revoke": "Révoquer",
+      "anywhere": "Arrivée par défaut",
+      "refresh": "Actualiser"
+    }
   }
 }

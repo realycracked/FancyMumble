@@ -31,6 +31,11 @@ export const NOTIFICATION_EVENT_COPY: NotificationEventCopy[] = [
   { key: "streamStart", label: "Stream starts", detail: "Someone begins sharing their screen." },
   { key: "voiceActivity", label: "Voice activity", detail: "Someone starts talking. Noisy by design." },
   { key: "selfMuted", label: "Your mic changes", detail: "Confirms when you mute or unmute yourself." },
+  {
+    key: "selfDeafened",
+    label: "Your sound changes",
+    detail: "Confirms when you deafen or undeafen yourself.",
+  },
 ];
 
 export const WELCOME_MESSAGE_OPTIONS = [

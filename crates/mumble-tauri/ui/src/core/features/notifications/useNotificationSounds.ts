@@ -1,23 +1,46 @@
 import { useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import type { NotificationSoundSettings, NotificationEvent, VoiceState, UserEntry } from "@core/types";
-import { findSoundUrl } from "./sounds";
+import { DEFAULT_NOTIFICATION_SOUNDS, findSoundUrl } from "./sounds";
 import { EVT_CALENDAR_REMINDER } from "@core/features/chat/calendar/types";
 import { useAppStore } from "@core/store";
 
-function playSound(url: string, volume: number) {
-  if (!url) return;
+/**
+ * How long after our own mute cue a deafen is taken to be what caused it.
+ *
+ * Deafening mutes as well, and the two reach this hook separately: the mute
+ * at once, from the local voice state, and the deafen a server round trip
+ * later, on our own user entry. Within this window the deafen cue replaces
+ * the mute cue instead of landing on top of it.
+ */
+const DEAFEN_SUPERSEDES_MUTE_MS = 1000;
+
+function playSound(url: string, volume: number): HTMLAudioElement | null {
+  if (!url) return null;
   const audio = new Audio(url);
   audio.volume = volume;
   audio.play().catch(() => {});
+  return audio;
 }
 
-export function playSoundForEvent(settings: NotificationSoundSettings, event: NotificationEvent) {
-  if (!settings.masterEnabled) return;
-  const cfg = settings.events[event];
-  if (!cfg?.enabled || cfg.sound === "none") return;
-  const url = findSoundUrl(cfg.sound);
-  playSound(url, cfg.volume);
+/**
+ * Play the sound configured for `event`, if any.
+ *
+ * Returns the element that is playing, or `null` when nothing was played, so
+ * a caller can cut a cue short when a later event makes it redundant.
+ *
+ * An event the stored settings have never heard of - they were saved before
+ * the event existed - uses its default, which is also what the settings
+ * screens show for it.
+ */
+export function playSoundForEvent(
+  settings: NotificationSoundSettings,
+  event: NotificationEvent,
+): HTMLAudioElement | null {
+  if (!settings.masterEnabled) return null;
+  const cfg = settings.events[event] ?? DEFAULT_NOTIFICATION_SOUNDS.events[event];
+  if (!cfg.enabled || cfg.sound === "none") return null;
+  return playSound(findSoundUrl(cfg.sound), cfg.volume);
 }
 
 export function useNotificationSounds(settings: NotificationSoundSettings) {
@@ -29,6 +52,11 @@ export function useNotificationSounds(settings: NotificationSoundSettings) {
   const prevChannelUsersRef = useRef<Set<number> | null>(null);
   const prevChannelRef = useRef<number | null>(null);
   const prevVoiceStateRef = useRef<VoiceState | null>(null);
+  /** Whether we were deafened at the last look; `null` until our own user
+   *  entry has been seen once, so the state we connect in is not announced. */
+  const prevSelfDeafRef = useRef<boolean | null>(null);
+  /** The mute cue still in the air, and when it started. */
+  const lastMuteCueRef = useRef<{ audio: HTMLAudioElement; at: number } | null>(null);
 
   useEffect(() => {
     const unlisteners: Promise<() => void>[] = [];
@@ -95,6 +123,25 @@ export function useNotificationSounds(settings: NotificationSoundSettings) {
       prevUserCountRef.current = null;
       prevChannelUsersRef.current = null;
       prevChannelRef.current = null;
+      prevSelfDeafRef.current = null;
+    };
+
+    /** Stop the mute cue a deafen has just made redundant. */
+    const silenceRecentMuteCue = () => {
+      const cue = lastMuteCueRef.current;
+      lastMuteCueRef.current = null;
+      if (cue && Date.now() - cue.at <= DEAFEN_SUPERSEDES_MUTE_MS) cue.audio.pause();
+    };
+
+    /** Announce a change of our own deafen flag; the first sighting is silent. */
+    const noteSelfDeaf = (deafened: boolean) => {
+      const previous = prevSelfDeafRef.current;
+      prevSelfDeafRef.current = deafened;
+      if (previous === null || previous === deafened) return;
+      const cue = playSoundForEvent(settingsRef.current, "selfDeafened");
+      // Only a deafen cue that actually played replaces the mute cue: with the
+      // deafen event switched off, the mute cue is the only feedback there is.
+      if (cue && deafened) silenceRecentMuteCue();
     };
 
     const unsub = useAppStore.subscribe((state) => {
@@ -222,10 +269,19 @@ export function useNotificationSounds(settings: NotificationSoundSettings) {
         const vs = state.voiceState;
         if (prevVoiceStateRef.current !== null && vs !== prevVoiceStateRef.current) {
           if (vs === "muted" || (prevVoiceStateRef.current === "muted" && vs === "active")) {
-            playSoundForEvent(settingsRef.current, "selfMuted");
+            const cue = playSoundForEvent(settingsRef.current, "selfMuted");
+            lastMuteCueRef.current = cue && vs === "muted" ? { audio: cue, at: Date.now() } : null;
           }
         }
         prevVoiceStateRef.current = vs;
+      }
+
+      // Self-deafen detection. Read off our own user entry rather than the
+      // voice state: deafening is confirmed by the server, and `voiceState`
+      // has no value for it (a deafened client simply reads as muted).
+      if (identified && (usersChanged || ownChanged)) {
+        const own = state.users.find((u) => u.session === state.ownSession);
+        if (own) noteSelfDeaf(own.self_deaf);
       }
     });
     return unsub;

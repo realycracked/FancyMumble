@@ -1,4 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
+import { GAME_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import {
   DEFAULT_SHORTCUTS,
   applyChangedShortcut,
@@ -86,6 +87,8 @@ export default function ShortcutSettings() {
           <div className={styles.grid}>
             {(Object.keys(bindings) as Array<keyof ShortcutBindings>)
               .filter((key) => LABELS[key].group === group)
+              // A hotkey for an overlay the build does not have would bind nothing.
+              .filter((key) => GAME_OVERLAY_AVAILABLE || key !== "toggleGameOverlay")
               .map((key) => (
                 <div key={key} className={styles.row}>
                   <TextField

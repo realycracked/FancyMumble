@@ -14,6 +14,7 @@ describe("NotificationSoundSettings types and defaults", () => {
       "streamStart",
       "voiceActivity",
       "selfMuted",
+      "selfDeafened",
     ];
     for (const key of events) {
       expect(DEFAULT_NOTIFICATION_SOUNDS.events[key]).toBeDefined();

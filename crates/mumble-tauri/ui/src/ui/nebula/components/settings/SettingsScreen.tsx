@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Box, useTheme } from "@mui/material";
+import { GAME_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import type { SettingsPageId } from "./SettingsNav";
 
 /**
@@ -190,7 +191,7 @@ export function SettingsScreen({
         {page === "personalize" && <PersonalizeSettings />}
         {page === "notifications" && <NotificationsSettings />}
         {page === "privacy" && <PrivacySettings />}
-        {page === "overlay" && <OverlaySettings />}
+        {GAME_OVERLAY_AVAILABLE && page === "overlay" && <OverlaySettings />}
         {page === "localization" && <LocalizationSettings />}
         {page === "shortcuts" && <ShortcutsSettings />}
         {page === "identities" && (

@@ -152,13 +152,17 @@ const volumeAppliedSessions = new Set<number>();
 /** Cached `autoReconnect` preference. The disconnect handler runs
  *  synchronously and must decide whether to schedule a retry without an
  *  async store read, so we mirror the persisted flag here and keep it in
- *  sync via the `preferences-changed` event. */
+ *  sync via the `preferences-changed` event.
+ *
+ *  Starts `false` and stays there until the preferences have actually been
+ *  read: the preference defaults to on, but retrying before knowing whether
+ *  the user switched it off would be acting against a choice not yet seen. */
 let autoReconnectEnabled = false;
 if (typeof window !== "undefined") {
   void import("../preferencesStorage")
     .then(({ getPreferences }) => getPreferences())
     .then((p) => {
-      autoReconnectEnabled = p.autoReconnect ?? false;
+      autoReconnectEnabled = p.autoReconnect ?? true;
     })
     .catch(() => {});
   window.addEventListener("preferences-changed", (e) => {

@@ -290,7 +290,25 @@ fn take_manual_toggle(state: &AppState) -> Option<bool> {
         .and_then(|mut slot| slot.take())
 }
 
+/// What `game_overlay_configure` answers when asked for a mode this build
+/// does not permit.
+#[cfg(not(target_os = "android"))]
+const OVERLAY_LOCKED: &str = "the game overlay is disabled in this build";
+
+/// Whether this build may run the overlay in `mode`.
+///
+/// "Off" is always permitted; anything that would put a window on screen
+/// needs [`crate::constants::GAME_OVERLAY_AVAILABLE`].
+#[cfg(not(target_os = "android"))]
+const fn mode_permitted(mode: OverlayMode) -> bool {
+    crate::constants::GAME_OVERLAY_AVAILABLE || matches!(mode, OverlayMode::Off)
+}
+
 /// Push the user's overlay settings down and start or stop the detector.
+///
+/// Refuses, before touching anything, a mode the build does not permit (see
+/// [`mode_permitted`]), so a stale preference or a hand-made call cannot
+/// switch the overlay on.
 #[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub(crate) fn game_overlay_configure(
@@ -298,6 +316,9 @@ pub(crate) fn game_overlay_configure(
     state: tauri::State<'_, AppState>,
     settings: GameOverlaySettings,
 ) -> Result<(), String> {
+    if !mode_permitted(settings.mode) {
+        return Err(OVERLAY_LOCKED.to_string());
+    }
     {
         let mut config = state
             .game_overlay
@@ -331,8 +352,16 @@ pub(crate) fn game_overlay_configure(
 pub(crate) fn game_overlay_configure() {}
 
 /// Start the detector task if it is not already running.
+///
+/// Never starts it in a build where the overlay is locked off: the detector
+/// probes the foreground process, which is exactly what such a build must not
+/// do. `game_overlay_configure` already refuses to get here; this is the same
+/// rule stated at the only place a detector is ever spawned.
 #[cfg(not(target_os = "android"))]
 fn ensure_watcher(app: &tauri::AppHandle, state: &AppState) {
+    if !crate::constants::GAME_OVERLAY_AVAILABLE {
+        return;
+    }
     let Ok(mut slot) = state.game_overlay.watcher.lock() else {
         return;
     };
@@ -475,5 +504,22 @@ pub(crate) fn game_overlay_diagnostics(
 fn remember_event(state: &AppState, event: &GameOverlayEvent) {
     if let Ok(mut slot) = state.game_overlay.last_event.lock() {
         *slot = Some(event.clone());
+    }
+}
+
+#[cfg(all(test, not(target_os = "android")))]
+mod tests {
+    use super::{OverlayMode, mode_permitted};
+    use crate::constants::GAME_OVERLAY_AVAILABLE;
+
+    #[test]
+    fn off_is_always_permitted() {
+        assert!(mode_permitted(OverlayMode::Off));
+    }
+
+    #[test]
+    fn a_mode_that_shows_the_overlay_needs_the_build_to_allow_it() {
+        assert_eq!(mode_permitted(OverlayMode::WhileActive), GAME_OVERLAY_AVAILABLE);
+        assert_eq!(mode_permitted(OverlayMode::Always), GAME_OVERLAY_AVAILABLE);
     }
 }

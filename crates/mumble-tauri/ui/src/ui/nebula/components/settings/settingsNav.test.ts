@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GAME_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import { SETTINGS_NAV, visibleSettingsPages, type SettingsNavContext } from "./SettingsNav";
 
 const NOTHING: SettingsNavContext = {
@@ -22,10 +23,24 @@ describe("visibleSettingsPages", () => {
       "privacy",
       "localization",
       "shortcuts",
-      "overlay",
+      // The overlay page exists only in a build that has an overlay.
+      ...(GAME_OVERLAY_AVAILABLE ? ["overlay"] : []),
       "identities",
       "advanced",
     ]);
+  });
+
+  it("never offers the game overlay in a build that keeps it off", () => {
+    // This fork locks the overlay off; nothing a server or session says may
+    // bring its settings page back.
+    expect(GAME_OVERLAY_AVAILABLE).toBe(false);
+    for (const context of [
+      NOTHING,
+      { accountSupported: true, onboardingSupported: true, hasPlugins: true, desktop: true },
+      { ...NOTHING, desktop: false },
+    ]) {
+      expect(ids(context)).not.toContain("overlay");
+    }
   });
 
   it("hides Account until the session is registered on a server that supports it", () => {

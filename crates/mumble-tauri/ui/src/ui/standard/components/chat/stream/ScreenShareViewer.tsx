@@ -30,6 +30,7 @@ import { useRef, useEffect, useMemo, useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@core/store";
+import { DRAW_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import {
   ASSUMED_OVERLAY_SUPPORT,
   overlayReasonKey,
@@ -649,7 +650,7 @@ function OwnBroadcastPreview({
         isOwnPreview
         drawChannelId={channelId}
         desktopOverlayOn={desktopOverlayOn}
-        onToggleDesktopOverlay={toggleDesktopOverlay}
+        onToggleDesktopOverlay={DRAW_OVERLAY_AVAILABLE ? toggleDesktopOverlay : undefined}
         desktopOverlaySupport={desktopOverlaySupport}
         missingSourceKind={missingSourceKind}
         onAddSource={onAddSource}

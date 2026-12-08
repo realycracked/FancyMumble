@@ -118,16 +118,34 @@ describe("useGameOverlayAsk", () => {
 
 describe("applyGameOverlaySettings", () => {
   it("sends only what the detector needs, not the whole preference", async () => {
+    const { GAME_OVERLAY_AVAILABLE } = await import("@core/constants/forkPolicy");
     const { applyGameOverlaySettings } = await import("./gameOverlay");
     await applyGameOverlaySettings(overlay({ rules: { "c:\\a.exe": "allow" } }));
 
     expect(invokeMock).toHaveBeenCalledWith("game_overlay_configure", {
       settings: {
-        mode: "whileActive",
+        // Asked for as stored only where the build allows the overlay at all.
+        mode: GAME_OVERLAY_AVAILABLE ? "whileActive" : "off",
         corner: "topRight",
         hideFromCapture: true,
         rules: { "c:\\a.exe": "allow" },
       },
     });
+  });
+
+  it("never asks this build's backend to show the overlay", async () => {
+    const { GAME_OVERLAY_AVAILABLE } = await import("@core/constants/forkPolicy");
+    // The fork ships with the overlay locked off; the day that changes, this
+    // test is the reminder that the lock was deliberate.
+    expect(GAME_OVERLAY_AVAILABLE).toBe(false);
+
+    const { applyGameOverlaySettings } = await import("./gameOverlay");
+    await applyGameOverlaySettings(overlay({ mode: "always" }));
+    await applyGameOverlaySettings(overlay({ mode: "whileActive" }));
+
+    const modes = invokeMock.mock.calls
+      .filter(([command]) => command === "game_overlay_configure")
+      .map(([, args]) => (args as { settings: { mode: string } }).settings.mode);
+    expect(modes).toEqual(["off", "off"]);
   });
 });

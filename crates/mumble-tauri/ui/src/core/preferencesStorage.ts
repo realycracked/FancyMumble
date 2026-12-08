@@ -3,6 +3,7 @@
  * using `@tauri-apps/plugin-store` (Tauri Store v2).
  */
 
+import { GAME_OVERLAY_AVAILABLE, RICH_PRESENCE_AVAILABLE } from "./constants/forkPolicy";
 import { load } from "./utils/store";
 import type {
   AudioSettings,
@@ -57,7 +58,9 @@ const DEFAULTS: UserPreferences = {
   streamerMode: false,
   enableRichPresence: false,
   richPresenceArtwork: true,
-  autoReconnect: false,
+  // On for a new profile: a dropped connection mid-game should come back by
+  // itself. A deliberate disconnect is never retried (see `store/index.ts`).
+  autoReconnect: true,
   autoUpdateOnStartup: false,
   skippedUpdateVersion: null,
   betaUpdates: false,
@@ -77,6 +80,26 @@ const DEFAULTS: UserPreferences = {
   },
 };
 
+/**
+ * Put back to "off" whatever this build keeps off (see `forkPolicy.ts`).
+ *
+ * A preferences file can say otherwise - written by an upstream build, synced
+ * from another device, or edited by hand - and every reader of the preferences
+ * would then have to remember not to believe it. Applied on the way in and on
+ * the way out, so nothing downstream ever sees such a value and the file heals
+ * itself on the next write. The rest of each setting is left as stored.
+ */
+function applyForkPolicy(prefs: UserPreferences): UserPreferences {
+  let result = prefs;
+  if (!GAME_OVERLAY_AVAILABLE && prefs.gameOverlay && prefs.gameOverlay.mode !== "off") {
+    result = { ...result, gameOverlay: { ...prefs.gameOverlay, mode: "off" } };
+  }
+  if (!RICH_PRESENCE_AVAILABLE && prefs.enableRichPresence) {
+    result = { ...result, enableRichPresence: false };
+  }
+  return result;
+}
+
 async function getStore() {
   return load(STORE_FILE, { autoSave: true, defaults: {} });
 }
@@ -94,7 +117,7 @@ export async function getPreferences(): Promise<UserPreferences> {
     if (!stored) return { ...DEFAULTS };
     const merged = { ...DEFAULTS, ...stored };
     if (typeof stored.uiDesign !== "string") merged.uiDesign = PRE_CHOICE_UI_DESIGN;
-    return merged;
+    return applyForkPolicy(merged);
   })();
   try {
     return await cachedPrefs;
@@ -107,12 +130,13 @@ export async function getPreferences(): Promise<UserPreferences> {
 /** Persist the full preferences object. */
 export async function setPreferences(prefs: UserPreferences): Promise<void> {
   const store = await getStore();
-  await store.set(KEY, prefs);
-  cachedPrefs = Promise.resolve(prefs);
+  const permitted = applyForkPolicy(prefs);
+  await store.set(KEY, permitted);
+  cachedPrefs = Promise.resolve(permitted);
   // Signal listeners (e.g. the server tab bar) so they can react to a pref
   // change without remounting.
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("preferences-changed", { detail: prefs }));
+    window.dispatchEvent(new CustomEvent("preferences-changed", { detail: permitted }));
   }
 }
 
@@ -132,7 +156,7 @@ let prefWriteChain: Promise<unknown> = Promise.resolve();
 export async function updatePreferences(patch: Partial<UserPreferences>): Promise<UserPreferences> {
   const apply = async (): Promise<UserPreferences> => {
     const current = await getPreferences();
-    const updated = { ...current, ...patch };
+    const updated = applyForkPolicy({ ...current, ...patch });
     await setPreferences(updated);
     return updated;
   };

@@ -5,6 +5,7 @@ import { useAppStore } from "@core/store";
 import { isAccountSettingsSupported } from "@core/features/settings/accountStore";
 import { isOnboardingSupported } from "@core/features/onboarding/onboardingStore";
 import { isMobile } from "@core/utils/platform";
+import { GAME_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import { SectionLabel, Stack } from "../primitives";
 import { radius } from "../../tokens";
 import { TAB_ID_ATTR } from "@core/testids";
@@ -97,7 +98,12 @@ export const SETTINGS_NAV: readonly NavEntry[] = [
   { id: "localization", labelKey: "nebulaSettings:nav.localization" },
   { id: "shortcuts", labelKey: "settings:tabs.shortcuts", available: (context) => context.desktop },
   // Desktop-only, and Nebula names it itself - Standard has no such page.
-  { id: "overlay", labelKey: "nebulaSettings:nav.overlay", available: (context) => context.desktop },
+  // Never offered by a build that keeps the overlay off (see `forkPolicy.ts`).
+  {
+    id: "overlay",
+    labelKey: "nebulaSettings:nav.overlay",
+    available: (context) => GAME_OVERLAY_AVAILABLE && context.desktop,
+  },
   { id: "identities", labelKey: "settings:tabs.identities" },
   {
     id: "channels-roles",

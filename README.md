@@ -1,3 +1,29 @@
+> ## Fork pour un groupe d'amis
+>
+> Ce dépôt est un fork de **[Fancy Mumble](https://github.com/Fancy-Mumble/FancyMumble)**
+> (projet d'origine : `Fancy-Mumble/FancyMumble`), adapté pour un petit groupe d'amis
+> francophones qui jouent ensemble, notamment à des jeux protégés par un anti-triche noyau
+> (Valorant / Vanguard). Tout le mérite du client revient à ses auteurs ; ce fork reste sous
+> **licence MIT**, avec la mention de copyright d'origine (voir [LICENSE](LICENSE)).
+>
+> Ce qui change par rapport à l'original :
+>
+> - **Rien ne se superpose au jeu ni ne l'observe** : l'overlay de jeu (et sa détection du
+>   jeu au premier plan), la fenêtre de dessin superposée au partage d'écran, et la « Rich
+>   Presence » Discord sont verrouillés à la compilation (`crates/mumble-tauri/src/constants.rs`,
+>   `ui/src/core/constants/forkPolicy.ts`) ; leurs réglages sont masqués et une ancienne
+>   préférence qui les activait est ignorée. Le dessin *dans* la vue du partage d'écran reste.
+> - **Reconnexion automatique activée par défaut** (jamais après une déconnexion volontaire).
+> - **Français par défaut** pour un nouvel utilisateur, traductions françaises complétées ;
+>   l'anglais, l'allemand et le chinois restent disponibles.
+> - **Son quand on se met en sourdine** (ou qu'on en sort), réglable avec les autres sons.
+> - **Mises à jour automatiques** depuis ce dépôt (`realycracked/FancyMumble`) : voir
+>   [docs/mises-a-jour.md](docs/mises-a-jour.md) pour la clé de signature à mettre en place.
+> - **Vérification du certificat du serveur** et **CSP stricte** (faites dans d'autres branches
+>   de ce fork).
+>
+> Le README d'origine suit, inchangé.
+
 <div align="center">
 
 # Fancy Mumble
