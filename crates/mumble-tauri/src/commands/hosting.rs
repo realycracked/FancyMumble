@@ -58,11 +58,63 @@ impl HostingState {
             }
         }
     }
+
+    /// Host the group in `groupe.json`, unless this computer already hosts:
+    /// the mode either way. Shared by [`hosting_start`] and the election
+    /// (`commands::group`), so both go through the same lock and a second
+    /// server can never be started.
+    pub(crate) async fn start_if_needed(
+        &self,
+        app: &tauri::AppHandle,
+    ) -> Result<Mode, CommandError> {
+        let dir = data_dir(app)?;
+        let mut guard = self.session.lock().await;
+        if let Some(session) = guard.as_ref() {
+            return Ok(session.mode());
+        }
+        let config = load_group(&dir)?
+            .ok_or_else(|| CommandError::new("group_missing", "no groupe.json"))?;
+        let mut paths = HostingPaths::new(dir.join(HOSTING_DIR));
+        paths.server_exe = configured_server();
+        let session = HostingSession::start(&config, &paths, Arc::new(IgdMapper::new()))
+            .await
+            .inspect_err(|e| tracing::warn!("could not start hosting: {e}"))?;
+        let mode = session.mode();
+        *guard = Some(session);
+        Ok(mode)
+    }
+
+    /// The mode while this computer hosts and its server is alive. A session
+    /// whose server died is stopped here (port mapping removed), so the
+    /// election can start over cleanly.
+    pub(crate) async fn alive_mode(&self) -> Option<Mode> {
+        let mut guard = self.session.lock().await;
+        let session = guard.as_mut()?;
+        if session.is_server_running() {
+            return Some(session.mode());
+        }
+        tracing::warn!("the hosted server is no longer running: stopping the hosting session");
+        if let Some(dead) = guard.take()
+            && let Err(e) = dead.stop().await
+        {
+            tracing::warn!("cleanup of the dead hosting session incomplete: {e}");
+        }
+        None
+    }
+
+    /// Stop hosting, if this computer hosts.
+    pub(crate) async fn stop_if_hosting(&self) -> Result<(), CommandError> {
+        let mut guard = self.session.lock().await;
+        if let Some(session) = guard.take() {
+            session.stop().await?;
+        }
+        Ok(())
+    }
 }
 
 /// An error the UI can translate: `code` is stable, `message` is English
 /// detail for logs and bug reports. Never contains a secret.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CommandError {
     code: &'static str,
@@ -71,12 +123,17 @@ pub(crate) struct CommandError {
 }
 
 impl CommandError {
-    fn new(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,
             detail_code: None,
             message: message.into(),
         }
+    }
+
+    /// The stable code, for the UI and for tests.
+    pub(crate) fn code(&self) -> &'static str {
+        self.code
     }
 }
 
@@ -179,17 +236,8 @@ pub(crate) async fn hosting_start(
     state: tauri::State<'_, HostingState>,
 ) -> Result<HostingStatus, CommandError> {
     let dir = data_dir(&app)?;
+    let _mode = state.start_if_needed(&app).await?;
     let mut guard = state.session.lock().await;
-    if guard.is_none() {
-        let config = load_group(&dir)?
-            .ok_or_else(|| CommandError::new("group_missing", "no groupe.json"))?;
-        let mut paths = HostingPaths::new(dir.join(HOSTING_DIR));
-        paths.server_exe = configured_server();
-        let session = HostingSession::start(&config, &paths, Arc::new(IgdMapper::new()))
-            .await
-            .inspect_err(|e| tracing::warn!("could not start hosting: {e}"))?;
-        *guard = Some(session);
-    }
     Ok(status(&dir, guard.as_mut()))
 }
 
@@ -200,10 +248,8 @@ pub(crate) async fn hosting_stop(
     state: tauri::State<'_, HostingState>,
 ) -> Result<HostingStatus, CommandError> {
     let dir = data_dir(&app)?;
+    state.stop_if_hosting().await?;
     let mut guard = state.session.lock().await;
-    if let Some(session) = guard.take() {
-        session.stop().await?;
-    }
     Ok(status(&dir, guard.as_mut()))
 }
 
@@ -272,12 +318,12 @@ async fn group_target(
     Ok(target)
 }
 
-fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, CommandError> {
+pub(crate) fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, CommandError> {
     crate::e2e_data_dir(app).map_err(|e| CommandError::new("app_data_unavailable", e))
 }
 
 /// The group, `None` if there is no file.
-fn load_group(dir: &Path) -> Result<Option<GroupConfig>, GroupError> {
+pub(crate) fn load_group(dir: &Path) -> Result<Option<GroupConfig>, GroupError> {
     let path = dir.join(GROUP_FILE_NAME);
     if !path.exists() {
         return Ok(None);

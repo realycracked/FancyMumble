@@ -193,6 +193,8 @@ pub fn run() {
                     platform::strip_system_chrome(&win);
                 }
                 updater::init(app.handle());
+                // « Groupe »: the election at launch (whoever launches hosts).
+                commands::group::init(app.handle());
             }
             Ok(())
         })

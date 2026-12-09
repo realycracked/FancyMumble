@@ -111,6 +111,26 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     keywords: ["visibility", "hide fields"],
   },
 
+  // -- Group --------------------------------------------------------
+  {
+    page: "group",
+    title: "Group",
+    titleKey: "nebulaSettings:group.title",
+    keywords: ["groupe", "duckdns", "host", "hosting", "héberger", "own server", "friends"],
+  },
+  {
+    page: "group",
+    title: "Host automatically",
+    titleKey: "nebulaSettings:group.autoHost.title",
+    keywords: ["host", "hosting", "héberger", "automatic", "launch"],
+  },
+  {
+    page: "group",
+    title: "Your host ID",
+    titleKey: "nebulaSettings:group.myId.title",
+    keywords: ["host id", "identifiant", "certificate hash"],
+  },
+
   // -- Account ------------------------------------------------------
   {
     page: "account",

@@ -157,6 +157,10 @@ export interface UserPreferences {
   richPresenceArtwork?: boolean;
   /** When true, automatically retry connecting after an unexpected disconnect. */
   autoReconnect?: boolean;
+  /** « Héberger automatiquement » (Groupe): host the group's server when nobody
+   *  does. Absent means on; only the hosts of the group's list ever host by
+   *  themselves. Read by the backend's election too (`commands/group`). */
+  groupAutoHost?: boolean;
   /** When true, app updates are downloaded and installed automatically on
    *  startup automatically. When false, the user is prompted. */
   autoUpdateOnStartup?: boolean;

@@ -12,6 +12,7 @@ import { TAB_ID_ATTR } from "@core/testids";
 
 export type SettingsPageId =
   | "profile"
+  | "group"
   | "account"
   | "voice"
   | "personalize"
@@ -46,6 +47,7 @@ export type NavLabelKey =
       | "plugins"
       | "advanced"}`
   | "nebulaSettings:nav.overlay"
+  | "nebulaSettings:nav.group"
   | "nebulaSettings:nav.localization"
   | "nebulaSettings:nav.channelsRoles";
 
@@ -88,6 +90,9 @@ export interface SettingsNavContext {
  */
 export const SETTINGS_NAV: readonly NavEntry[] = [
   { id: "profile", labelKey: "settings:tabs.profile" },
+  // « Groupe »: the friends' server, hosted by whoever launches the app.
+  // Desktop only, like hosting itself (a phone does not host).
+  { id: "group", labelKey: "nebulaSettings:nav.group", available: (context) => context.desktop },
   { id: "account", labelKey: "settings:tabs.account", available: (context) => context.accountSupported },
   { id: "voice", labelKey: "settings:tabs.voice" },
   { id: "personalize", labelKey: "settings:tabs.personalize" },
