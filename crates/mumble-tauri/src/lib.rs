@@ -163,6 +163,10 @@ pub fn run() {
 
     let builder = app::builder::create_base_builder();
     let builder = commands::registry::register(builder);
+    // The self-hosting session; stopped (port mapping removed, then the
+    // server) in `handle_exit`.
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.manage(commands::hosting::HostingState::default());
 
     builder
         .manage(AppState::new())
@@ -275,6 +279,13 @@ fn handle_exit(app: &tauri::AppHandle) {
         state.shutdown_offload_store();
         #[cfg(not(target_os = "android"))]
         state.presence.release_slot_files();
+    }
+    // If this computer hosts: remove the box's port mapping, then stop the
+    // server. Runs on its own thread and runtime (see
+    // `HostingSession::stop_blocking`), so it is safe here; bounded to 8 s.
+    #[cfg(not(target_os = "android"))]
+    if let Some(hosting) = app.try_state::<commands::hosting::HostingState>() {
+        hosting.shutdown_blocking();
     }
     platform::teardown();
 }

@@ -13,5 +13,7 @@ doc-valid-idents = [
     "DirectShow", "MediaFoundation", "AVFoundation", "DroidCam", "OBS",
     "PipeWire", "PulseAudio", "VideoProcessor", "GStreamer", "OpenH264", "WebRTC",
     "MF_SDK_VERSION", "MF_API_VERSION", "V4L2",
+    # Self-hosting (crates/fancy-hosting).
+    "UPnP", "DuckDNS",
     "..",
 ]

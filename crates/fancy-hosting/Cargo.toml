@@ -1,0 +1,39 @@
+[package]
+name = "fancy-hosting"
+version = "0.1.0"
+edition = "2024"
+# Internal workspace crate - never published to crates.io (this also lets
+# cargo-deny's wildcard gate exempt the path dependencies).
+publish = false
+license = "MIT"
+description = "Whoever launches the app hosts: group file, mumble-server child process, UPnP, DuckDNS and the host election rules"
+
+# Deliberately independent of `mumble-tauri` and `mumble-protocol`, so another
+# client (the qt6ui one, or whichever base the fork settles on) can reuse it.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+# `rt` for the private runtime that removes the port mapping at exit, `net` +
+# `time` for the reachability probe and the renewal timer.
+tokio = { version = "1", features = ["rt", "net", "time", "sync"] }
+# Server password: `rand::random` draws from the thread-local CSPRNG.
+rand = "0.10"
+# The group's self-signed server certificate (same line as mumble-tauri).
+rcgen = "0.14.7"
+# Parsing the certificate / key PEM back for validation and the fingerprint.
+rustls-pki-types = { version = "1", features = ["std"] }
+sha2 = "0.10"
+# UPnP IGD client. Async (tokio + hyper, both already in the tree) and without
+# the default blocking client, which would pull attohttpc in.
+igd-next = { version = "0.18", default-features = false, features = ["aio_tokio"] }
+# DuckDNS update. Same line and TLS stack as mumble-tauri: rustls, no OpenSSL.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "macros", "time", "net", "sync"] }
+
+[lints]
+workspace = true
