@@ -367,6 +367,17 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         super::stream_view::native_stream_audio_playout,
         super::stream_view::set_native_stream_audio_volume,
         super::stream_view::native_stream_view_stats,
+        // -- self-hosting: whoever launches the app hosts (desktop only) --
+        #[cfg(not(target_os = "android"))]
+        super::hosting::hosting_status,
+        #[cfg(not(target_os = "android"))]
+        super::hosting::hosting_start,
+        #[cfg(not(target_os = "android"))]
+        super::hosting::hosting_stop,
+        #[cfg(not(target_os = "android"))]
+        super::hosting::group_create,
+        #[cfg(not(target_os = "android"))]
+        super::hosting::group_import,
         // -- discord rich presence (desktop only) ----------------------
         #[cfg(not(target_os = "android"))]
         super::presence::presence_set_enabled,

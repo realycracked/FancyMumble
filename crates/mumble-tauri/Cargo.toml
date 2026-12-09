@@ -150,6 +150,10 @@ fancy-screenshare = { path = "../fancy-screenshare" }
 # Discord Rich Presence listener. Desktop only: it hosts the Discord IPC
 # endpoint (Unix socket / named pipe), which has no Android equivalent.
 fancy-presence = { path = "../fancy-presence" }
+# "Whoever launches the app hosts" (docs/HEBERGEMENT-AUTOMATIQUE.md): runs the
+# official mumble-server, opens the box's port by UPnP, updates DuckDNS.
+# Desktop only: a phone does not host.
+fancy-hosting = { path = "../fancy-hosting" }
 rodio = { version = "0.22", features = ["recording"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-window-state = "2"
