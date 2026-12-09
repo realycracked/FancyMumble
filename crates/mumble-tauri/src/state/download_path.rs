@@ -119,81 +119,128 @@ fn comparable(path: &Path) -> Vec<String> {
 mod tests {
     use super::*;
 
+    // The rules are about absolute paths, and what is absolute differs: a
+    // Windows path needs a drive. So every test path is built from a home
+    // folder that is absolute on the platform running the tests.
+    #[cfg(windows)]
+    const HOME: &str = r"C:\Users\patou";
+    #[cfg(not(windows))]
+    const HOME: &str = "/home/patou";
+
+    #[cfg(windows)]
+    const ROOT: &str = r"C:\";
+    #[cfg(not(windows))]
+    const ROOT: &str = "/";
+
+    /// `HOME` joined with `parts`, with the platform's separator.
+    fn home(parts: &[&str]) -> PathBuf {
+        parts
+            .iter()
+            .fold(PathBuf::from(HOME), |acc, part| acc.join(part))
+    }
+
     fn env(name: &str) -> Option<String> {
         match name {
-            "HOME" => Some("/home/patou".to_owned()),
+            "HOME" => Some(HOME.to_owned()),
             _ => None,
         }
     }
 
-    fn check(path: &str) -> Result<(), String> {
-        validate_with_env(Path::new(path), &env)
+    fn check(path: &Path) -> Result<(), String> {
+        validate_with_env(path, &env)
     }
 
     #[test]
     fn a_file_in_a_normal_folder_is_accepted() {
-        assert!(check("/home/patou/Téléchargements/photo.png").is_ok());
-        assert!(check("/home/patou/Documents/notes.txt").is_ok());
+        assert!(check(&home(&["Téléchargements", "photo.png"])).is_ok());
+        assert!(check(&home(&["Documents", "notes.txt"])).is_ok());
     }
 
     #[test]
     fn a_shared_name_cannot_climb_out_of_the_chosen_folder() {
-        assert!(check("/home/patou/Téléchargements/../.config/autostart/x.desktop").is_err());
-        assert!(check("/home/patou/Téléchargements/../../../etc/passwd").is_err());
+        let to_autostart = home(&["Téléchargements", "..", ".config", "autostart", "x.desktop"]);
+        assert!(check(&to_autostart).is_err());
+        let to_root = home(&["Téléchargements", "..", "..", "..", "etc", "passwd"]);
+        assert!(check(&to_root).is_err());
     }
 
     #[test]
     fn a_relative_path_is_refused() {
-        assert!(check("photo.png").is_err());
-        assert!(check("Téléchargements/photo.png").is_err());
+        assert!(check(Path::new("photo.png")).is_err());
+        assert!(check(&Path::new("Téléchargements").join("photo.png")).is_err());
     }
 
     #[test]
     fn a_folder_without_a_file_name_is_refused() {
-        assert!(check("/").is_err());
+        assert!(check(Path::new(ROOT)).is_err());
     }
 
     #[test]
     fn login_folders_are_refused() {
-        assert!(check("/home/patou/.config/autostart/x.desktop").is_err());
-        assert!(check("/etc/xdg/autostart/x.desktop").is_err());
-        assert!(check("/home/patou/Library/LaunchAgents/x.plist").is_err());
+        assert!(check(&home(&[".config", "autostart", "x.desktop"])).is_err());
+        assert!(check(&home(&["Library", "LaunchAgents", "x.plist"])).is_err());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn the_system_autostart_folder_is_refused() {
+        assert!(check(Path::new("/etc/xdg/autostart/x.desktop")).is_err());
     }
 
     #[test]
     fn hidden_files_directly_in_home_are_refused() {
-        assert!(check("/home/patou/.bashrc").is_err());
-        assert!(check("/home/patou/.profile").is_err());
+        assert!(check(&home(&[".bashrc"])).is_err());
+        assert!(check(&home(&[".profile"])).is_err());
         // A hidden file deeper down is an ordinary download.
-        assert!(check("/home/patou/Documents/.notes").is_ok());
+        assert!(check(&home(&["Documents", ".notes"])).is_ok());
     }
 
     #[test]
     fn xdg_config_home_moves_the_autostart_folder() {
-        let custom = |name: &str| match name {
-            "HOME" => Some("/home/patou".to_owned()),
-            "XDG_CONFIG_HOME" => Some("/home/patou/conf".to_owned()),
+        let conf = home(&["conf"]);
+        let conf_text = conf.to_string_lossy().into_owned();
+        let custom = move |name: &str| match name {
+            "HOME" => Some(HOME.to_owned()),
+            "XDG_CONFIG_HOME" => Some(conf_text.clone()),
             _ => None,
         };
-        assert!(
-            validate_with_env(Path::new("/home/patou/conf/autostart/x.desktop"), &custom).is_err()
-        );
+        let target = conf.join("autostart").join("x.desktop");
+        assert!(validate_with_env(&target, &custom).is_err());
     }
 
     #[test]
     fn windows_startup_folder_is_refused() {
-        let windows = |name: &str| match name {
-            "APPDATA" => Some("/c/Users/patou/AppData/Roaming".to_owned()),
+        let roaming = home(&["AppData", "Roaming"]);
+        let roaming_text = roaming.to_string_lossy().into_owned();
+        let windows = move |name: &str| match name {
+            "APPDATA" => Some(roaming_text.clone()),
             _ => None,
         };
-        let startup =
-            "/c/Users/patou/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/x.bat";
-        assert!(validate_with_env(Path::new(startup), &windows).is_err());
+        let startup = [
+            "Microsoft",
+            "Windows",
+            "Start Menu",
+            "Programs",
+            "Startup",
+            "x.bat",
+        ]
+        .iter()
+        .fold(roaming, |acc, part| acc.join(part));
+        assert!(validate_with_env(&startup, &windows).is_err());
+        // The same file one folder up is an ordinary download.
+        let beside = home(&["AppData", "Roaming", "Microsoft", "x.bat"]);
+        assert!(validate_with_env(&beside, &windows).is_ok());
     }
 
     #[test]
     fn is_inside_compares_whole_components() {
-        assert!(is_inside(Path::new("/a/b/c"), Path::new("/a/b")));
-        assert!(!is_inside(Path::new("/a/bc/d"), Path::new("/a/b")));
+        assert!(is_inside(&home(&["b", "c"]), &home(&["b"])));
+        assert!(!is_inside(&home(&["bc", "d"]), &home(&["b"])));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_paths_compare_without_case() {
+        assert!(is_inside(&home(&["Docs", "x.txt"]), &home(&["DOCS"])));
     }
 }
