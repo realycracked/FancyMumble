@@ -86,6 +86,7 @@
       "starting": "Starting the server…",
       "hosting_internet": "You are hosting — Internet mode",
       "hosting_tailscale": "You are hosting — Tailscale mode: only friends who have Tailscale can connect",
+      "hosting_manual_port": "You are hosting, but your box did not open the port by itself. If you forwarded it by hand (port 64738, TCP and UDP), your friends can connect; otherwise, follow the host guide.",
       "other_host": "Someone else is hosting",
       "nobody": "Nobody is hosting yet"
     },

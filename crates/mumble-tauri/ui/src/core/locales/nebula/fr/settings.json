@@ -86,6 +86,7 @@
       "starting": "Démarrage du serveur…",
       "hosting_internet": "C'est toi qui héberges — mode Internet",
       "hosting_tailscale": "C'est toi qui héberges — mode Tailscale : seuls les potes qui ont Tailscale pourront se connecter",
+      "hosting_manual_port": "C'est toi qui héberges, mais ta box n'a pas ouvert le port toute seule. Si tu l'as ouvert à la main (port 64738, TCP et UDP), tes potes peuvent se connecter ; sinon, suis le guide de l'hôte.",
       "other_host": "Quelqu'un d'autre héberge",
       "nobody": "Personne n'héberge pour l'instant"
     },

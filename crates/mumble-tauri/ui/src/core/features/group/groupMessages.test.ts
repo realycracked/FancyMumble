@@ -167,6 +167,10 @@ describe("statusText", () => {
       "C'est toi qui héberges — mode Tailscale : seuls les potes qui ont Tailscale pourront se connecter",
     );
     expect(fr(statusText(status("other_host")).key)).toBe("Quelqu'un d'autre héberge");
+    const manual = statusText(status("hosting", { mode: "manual_port" }));
+    expect(fr(manual.key)).toContain("Si tu l'as ouvert à la main");
+    expect(manual.tone).toBe("warn");
+    expect(manual.showGuide).toBe(true);
     expect(fr(statusText(status("nobody")).key)).toBe("Personne n'héberge pour l'instant");
   });
 

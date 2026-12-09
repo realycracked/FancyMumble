@@ -30,7 +30,8 @@ export interface GroupSummary {
   hasDiscordWebhook: boolean;
 }
 
-export type HostingMode = "internet" | "tailscale";
+/** `manual_port`: the box did not open the port by UPnP; hosting goes on in case it was forwarded by hand. */
+export type HostingMode = "internet" | "tailscale" | "manual_port";
 
 /** `hosting_status`. */
 export interface HostingStatus {

@@ -51,8 +51,13 @@ Défauts connus et acceptés :
    1. on refuse si le mot de passe du groupe est vide ;
    2. on lance mumble-server : port 64738, mot de passe, certificat du groupe, `users=10`,
       base dans le dossier de données de l'appli ;
-   3. on ouvre le port par UPnP. Si ça échoue : « Ta box refuse l'ouverture automatique :
-      ouvre le port 64738 (TCP et UDP) », avec un lien vers le guide pas à pas Livebox et Freebox ;
+   3. on ouvre le port par UPnP. Si la box ne répond pas ou refuse, **on continue d'héberger**
+      (mode « port à la main ») : le port a peut-être été ouvert à la main, comme l'explique le
+      guide. DuckDNS prend alors l'adresse qu'il voit, et l'appli affiche : « C'est toi qui
+      héberges, mais ta box n'a pas ouvert le port toute seule… », avec le lien vers le guide.
+      Seule exception : si le port est déjà redirigé vers un autre PC (`upnp_port_taken`), on
+      arrête. *(Correction du 9 déc., après un essai de bout en bout : avant, le serveur était
+      arrêté dès que l'UPnP échouait, et un port ouvert à la main ne servait à rien.)* ;
    4. on demande à la box son adresse publique (`GetExternalIPAddress`). Si elle est privée ou
       partagée (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`), on affiche :
       « Ta connexion ne peut pas héberger (adresse IP partagée). Chez Free : demande une IP

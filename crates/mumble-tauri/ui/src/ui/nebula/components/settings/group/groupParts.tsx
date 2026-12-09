@@ -60,6 +60,7 @@ export function StatusBanner({ status }: Readonly<{ status: ElectionStatus }>) {
         <Box component="span" data-testid="group-status">
           {say(tx, text)}
         </Box>
+        {text.showGuide && <GuideButton />}
       </Banner>
       {status.error && <GroupErrorBanner error={status.error} />}
     </>

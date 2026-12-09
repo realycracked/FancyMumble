@@ -127,9 +127,11 @@ export type StatusTone = "info" | "ok" | "warn";
 export function statusText(status: ElectionStatus): GroupText & { tone: StatusTone } {
   switch (status.phase) {
     case "hosting":
-      return status.mode === "tailscale"
-        ? { key: "group.status.hosting_tailscale", tone: "warn" }
-        : { key: "group.status.hosting_internet", tone: "ok" };
+      if (status.mode === "tailscale") return { key: "group.status.hosting_tailscale", tone: "warn" };
+      if (status.mode === "manual_port") {
+        return { key: "group.status.hosting_manual_port", tone: "warn", showGuide: true };
+      }
+      return { key: "group.status.hosting_internet", tone: "ok" };
     case "other_host":
       return { key: "group.status.other_host", tone: "ok" };
     case "nobody":

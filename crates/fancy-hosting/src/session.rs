@@ -49,6 +49,10 @@ pub enum Mode {
     /// Through Tailscale only: the box's address is shared, so only members
     /// running Tailscale can connect.
     Tailscale,
+    /// The box did not open the port by UPnP (UPnP off, or refused). The
+    /// server keeps running and DuckDNS gets the address it sees: friends get
+    /// in if the port was forwarded by hand, as the host guide explains.
+    ManualPort,
 }
 
 /// Where the server's files live.
@@ -192,7 +196,14 @@ impl HostingSession {
         backends: &Backends,
     ) -> Result<(), HostingError> {
         let mapper = &*backends.mapper;
-        let gateway = mapper.discover().await?;
+        let gateway = match mapper.discover().await {
+            Ok(gateway) => gateway,
+            Err(e) => {
+                return self
+                    .go_online_without_upnp(config, backends, e.into())
+                    .await;
+            }
+        };
         let local_ip = backends
             .net
             .local_ip_toward(gateway)
@@ -201,7 +212,17 @@ impl HostingSession {
         if removed > 0 {
             tracing::info!("removed {removed} leftover port mapping(s) from an earlier run");
         }
-        let mapping = upnp::open(mapper, SocketAddrV4::new(local_ip, MUMBLE_PORT)).await?;
+        let mapping = match upnp::open(mapper, SocketAddrV4::new(local_ip, MUMBLE_PORT)).await {
+            Ok(mapping) => mapping,
+            // Another computer already holds the port on this box: hosting
+            // here could never be reached, so that one stays an error.
+            Err(upnp::UpnpError::PortTaken) => return Err(HostingError::UpnpPortTaken),
+            Err(e) => {
+                return self
+                    .go_online_without_upnp(config, backends, e.into())
+                    .await;
+            }
+        };
         self.mapping = Some(mapping);
 
         let external = mapper
@@ -237,6 +258,29 @@ impl HostingSession {
         if let Some(mapping) = self.mapping.filter(|m| m.lease_secs > 0) {
             self.renewal = Some(spawn_renewal(Arc::clone(&backends.mapper), mapping));
         }
+        Ok(())
+    }
+
+    /// The box would not open the port: keep the server, let DuckDNS take the
+    /// address it sees, and report [`Mode::ManualPort`]. The shared-address
+    /// check needs the box, so it cannot run here; the UI says so.
+    async fn go_online_without_upnp(
+        &mut self,
+        config: &GroupConfig,
+        backends: &Backends,
+        why: HostingError,
+    ) -> Result<(), HostingError> {
+        tracing::warn!(
+            "no automatic port opening ({}); hosting with a hand-forwarded port",
+            why.code()
+        );
+        backends
+            .dns
+            .update(&config.duckdns_domain, &config.duckdns_token, None)
+            .await
+            .map_err(HostingError::DuckDnsFailed)?;
+        self.mode = Mode::ManualPort;
+        self.published_ip = None;
         Ok(())
     }
 

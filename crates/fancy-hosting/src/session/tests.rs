@@ -287,7 +287,7 @@ async fn server_failure_stops_before_the_box() {
 }
 
 #[tokio::test]
-async fn no_upnp_gateway_stops_the_server() {
+async fn no_upnp_gateway_keeps_hosting_with_a_hand_forwarded_port() {
     let h = Harness::new(World {
         script: FakeBox {
             gateway: None,
@@ -295,16 +295,24 @@ async fn no_upnp_gateway_stops_the_server() {
         },
         ..World::default()
     });
-    let err = h.start(&config()).await.unwrap_err();
-    assert_eq!(err.code(), "upnp_unavailable");
+    let mut session = h.start(&config()).await.unwrap();
+    assert_eq!(session.mode(), Mode::ManualPort);
+    assert!(!session.has_port_mapping());
+    assert!(session.is_server_running());
+    assert_eq!(session.published_ip(), None);
+    // DuckDNS takes the address it sees: the box cannot tell us ours.
     assert_eq!(
         h.events(),
-        ["server:launch", "upnp:discover", "server:stop"]
+        ["server:launch", "upnp:discover", "dns:update auto"]
     );
+    h.clear();
+    session.stop().await.unwrap();
+    // Nothing to close on the box, only the server to stop.
+    assert_eq!(h.events(), ["server:stop"]);
 }
 
 #[tokio::test]
-async fn refused_mapping_stops_the_server() {
+async fn refused_mapping_keeps_hosting_with_a_hand_forwarded_port() {
     let h = Harness::new(World {
         script: FakeBox {
             refuse_all: Some(UpnpError::Refused("606".into())),
@@ -312,14 +320,34 @@ async fn refused_mapping_stops_the_server() {
         },
         ..World::default()
     });
+    let mut session = h.start(&config()).await.unwrap();
+    assert_eq!(session.mode(), Mode::ManualPort);
+    assert!(!session.has_port_mapping());
+    assert!(session.is_server_running());
+    let events = h.events();
+    assert_eq!(events.first().map(String::as_str), Some("server:launch"));
+    assert_eq!(events.last().map(String::as_str), Some("dns:update auto"));
+    assert!(!events.iter().any(|e| e == "server:stop"));
+}
+
+#[tokio::test]
+async fn hand_forwarded_port_still_needs_duckdns() {
+    let h = Harness::new(World {
+        script: FakeBox {
+            gateway: None,
+            ..FakeBox::default()
+        },
+        dns_result: Err(DuckDnsError::Rejected),
+        ..World::default()
+    });
     let err = h.start(&config()).await.unwrap_err();
-    assert_eq!(err.code(), "upnp_refused");
+    assert_eq!(err.code(), "duckdns_rejected");
     assert_eq!(
         h.events(),
         [
             "server:launch",
             "upnp:discover",
-            "upnp:add Tcp lease=3600",
+            "dns:update auto",
             "server:stop"
         ]
     );
