@@ -261,14 +261,16 @@ describe("the handheld shell, in every skin", () => {
       describe(`${def.id} / ${mode}`, () => {
         // Two whole shells rendered and walked, so it is given a budget: the
         // default 5s is a pass/fail coin toss on the two busiest skins, and a
-        // timeout reads as a layout failure that is not one.
+        // timeout reads as a layout failure that is not one. 30s still timed
+        // out once on the shared windows-latest runner (CI run 48262480470),
+        // so the budget is 90s: the assertion, not the clock, decides.
         it("puts nothing wider than the screen into the tree", () => {
           for (const pane of ["nav", "content"] as const) {
             const { container } = mount(def.skin, mode, <MobileShell model={model()} initialPane={pane} />);
             expect(tooWide(container), `${def.id} ${mode} ${pane}`).toEqual([]);
             cleanup();
           }
-        }, 30_000);
+        }, 90_000);
 
         it("gives the chrome the heights this skin asks for", () => {
           const { theme, container } = mount(def.skin, mode, <MobileShell model={model()} />);

@@ -15,5 +15,7 @@ attendant la réponse.
 - 9 déc., 9 h 39 : hébergement par « celui qui lance l'appli », avec un hôte principal désigné.
   Conditions : mot de passe obligatoire, port ouvert par UPnP puis refermé, message si l'IP est
   partagée, Tailscale en secours. Voir `docs/HEBERGEMENT-AUTOMATIQUE.md`.
-- 9 déc. : DeepFilterNet n'est plus intégré par défaut (gain de légèreté). RNNoise reste le
-  réducteur de bruit.
+- 9 déc. : DeepFilterNet n'est plus intégré par défaut. RNNoise reste le réducteur de bruit.
+  Mesuré sous Linux : le programme passe de 66,9 Mo à 44,0 Mo (−34 %). La mémoire au repos ne
+  change pas (≈ 485 Mo de PSS au total, WebKit compris, sur cette machine sans carte graphique),
+  car le modèle n'était chargé que s'il était choisi.

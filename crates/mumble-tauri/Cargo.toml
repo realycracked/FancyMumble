@@ -203,21 +203,17 @@ windows-core = "0.61"
 # wrapper rather than the raw Win32 calls: `unsafe_code` is denied here.
 windows-registry = "0.5"
 
-# DeepFilterNet3, on top of the features the desktop block above already asks
-# for - cargo unions the matching target tables, so this adds the backend
-# rather than replacing the set.
+# DeepFilterNet3 is NOT built in by default in this fork (« petit Discord »):
+# it costs a 7.6 MiB embedded ONNX model plus the `tract` runtime in every
+# installer, for a quality gain over RNNoise that a 2-5 friends voice chat does
+# not need. RNNoise (light) stays the default noise suppressor. A build that
+# wants it back opts in explicitly:
 #
-# The desktops only, and deliberately: it costs ~5 MiB of embedded ONNX model
-# plus the `tract` runtime in the binary, which Android has no headroom for.
-# `NoiseSuppressionAlgorithm::is_available` reports per-build availability and
-# the UI dropdown is populated from it, so a build without the feature offers
-# RNNoise and never shows a choice it cannot honour - which is exactly what a
-# Linux build did until now, and what `denoiser-deepfilternet.multiclient` in
-# the e2e suite was failing on.
-[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
-mumble-protocol = { path = "../mumble-protocol", features = [
-    "deepfilternet-denoiser",
-] }
+#   cargo build --release --features custom-protocol,deepfilternet-denoiser
+#
+# `NoiseSuppressionAlgorithm::is_available` hides the choice in the UI, and a
+# saved "DeepFilterNet" preference falls back to RNNoise
+# (`make_deepfilter_backend` without the feature).
 
 # macOS-only: NSWindow.setContentAspectRatio: for native aspect-ratio
 # constraints (see crates/mumble-tauri/src/platform/window/macos.rs).
