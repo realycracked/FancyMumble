@@ -378,6 +378,21 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         super::hosting::group_create,
         #[cfg(not(target_os = "android"))]
         super::hosting::group_import,
+        // The « Groupe » screen and the election at launch.
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_overview,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_join,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_host_now,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_stop_hosting,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_election_restart,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_take_connect_request,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_export,
         // -- discord rich presence (desktop only) ----------------------
         #[cfg(not(target_os = "android"))]
         super::presence::presence_set_enabled,

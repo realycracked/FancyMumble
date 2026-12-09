@@ -15,6 +15,7 @@ const AccountSettings = lazy(() => import("./AccountSettings").then((m) => ({ de
 const AdvancedSettings = lazy(() =>
   import("./AdvancedSettings").then((m) => ({ default: m.AdvancedSettings })),
 );
+const GroupSettings = lazy(() => import("./GroupSettings").then((m) => ({ default: m.GroupSettings })));
 const ChannelsRolesSettings = lazy(() =>
   import("./ChannelsRolesSettings").then((m) => ({ default: m.ChannelsRolesSettings })),
 );
@@ -186,6 +187,7 @@ export function SettingsScreen({
             onManageIdentities={onNavigate && (() => onNavigate("identities"))}
           />
         )}
+        {page === "group" && <GroupSettings />}
         {page === "account" && <AccountSettings />}
         {page === "voice" && <VoiceSettings />}
         {page === "personalize" && <PersonalizeSettings />}

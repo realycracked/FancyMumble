@@ -17,6 +17,7 @@ describe("visibleSettingsPages", () => {
     // even disconnected - hiding them would leave the screen nearly empty.
     expect(ids(NOTHING)).toEqual([
       "profile",
+      "group",
       "voice",
       "personalize",
       "notifications",
@@ -55,6 +56,8 @@ describe("visibleSettingsPages", () => {
 
   it("hides the hotkeys and the game overlay on a phone, which has neither", () => {
     expect(ids({ ...NOTHING, desktop: false })).not.toContain("shortcuts");
+    // Nor « Groupe »: a phone does not host.
+    expect(ids({ ...NOTHING, desktop: false })).not.toContain("group");
     expect(ids({ ...NOTHING, desktop: false })).not.toContain("overlay");
   });
 
@@ -80,6 +83,6 @@ describe("visibleSettingsPages", () => {
 
   it("gates every page through `available`, so none can be shown by accident", () => {
     const gated = SETTINGS_NAV.filter((entry) => entry.available !== undefined).map((e) => e.id);
-    expect(gated).toEqual(["account", "shortcuts", "overlay", "channels-roles", "plugins"]);
+    expect(gated).toEqual(["group", "account", "shortcuts", "overlay", "channels-roles", "plugins"]);
   });
 });

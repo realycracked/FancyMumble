@@ -9,6 +9,7 @@ import { requestJoinMeeting } from "@core/features/chat/calendar/meetings";
 import { parseInviteLink, type ParsedInvite } from "@core/features/invites/inviteLink";
 import { followDeviceLink } from "@core/features/devices/deviceLink";
 import { useWatchLifecycle } from "@core/features/chat/watch/useWatchLifecycle";
+import { useGroupAutoConnect } from "@core/features/group/useGroupAutoConnect";
 import { applyAllGlobalShortcuts, loadShortcuts } from "@core/features/settings/shortcutHelpers";
 import {
   applyAllUserShortcuts,
@@ -61,6 +62,8 @@ function NebulaRuntimeInner({ onOpenMarketplace, onOpenInvite }: NebulaRuntimePr
   useSpoilerReveal();
   useCodeHighlight();
   useWatchLifecycle();
+  // « Groupe »: dial the server the election at launch picked.
+  useGroupAutoConnect();
 
   useEffect(() => {
     void getPreferences().then((preferences) => {

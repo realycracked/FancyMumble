@@ -23,6 +23,9 @@ pub(crate) mod draw_overlay;
 pub(crate) mod files;
 pub(crate) mod forum;
 pub(crate) mod game_overlay;
+/// The « Groupe » screen and the election at launch, over [`hosting`].
+#[cfg(not(target_os = "android"))]
+pub(crate) mod group;
 /// "Whoever launches the app hosts": the group file, mumble-server, UPnP and
 /// DuckDNS. Desktop only: a phone does not host.
 #[cfg(not(target_os = "android"))]
