@@ -47,10 +47,11 @@ fn validate_with_env(path: &Path, env: &dyn Fn(&str) -> Option<String>) -> Resul
     }
 
     let home = env("HOME").or_else(|| env("USERPROFILE"));
-    if let (Some(home), Some(parent)) = (home, path.parent()) {
-        if file_name.starts_with('.') && same_path(parent, Path::new(&home)) {
-            return Err("download destination is a hidden file in the home folder".to_owned());
-        }
+    if let (Some(home), Some(parent)) = (home, path.parent())
+        && file_name.starts_with('.')
+        && same_path(parent, Path::new(&home))
+    {
+        return Err("download destination is a hidden file in the home folder".to_owned());
     }
     Ok(())
 }
