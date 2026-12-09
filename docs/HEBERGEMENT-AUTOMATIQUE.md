@@ -1,81 +1,107 @@
-# « Le premier qui lance l'appli héberge » : conception
+# « Celui qui lance l'appli héberge » : conception
 
-Statut : conception validée par le propriétaire du fork le 9 décembre 2026 (« Oui, fais-le »).
-Les choix marqués *(choix de Claude)* ont été pris sans lui demander, il peut les changer.
+Décision du propriétaire du fork (9 décembre 2026, 9 h 39) : pas de PC toujours allumé ni de
+carte bancaire, donc **le premier qui lance l'appli héberge**, avec **un hôte principal désigné**
+(celui qui joue le plus souvent, avec une box compatible) ; les autres servent de secours.
 
-## But
+Conditions imposées par lui :
 
-Pas de serveur loué ni de PC allumé en permanence. Quand quelqu'un du groupe lance
-Fancy Mumble et qu'aucun serveur du groupe ne répond, son application devient le serveur.
-Les autres s'y connectent sans rien configurer. Box concernées : **Free et Orange**.
+1. **mot de passe obligatoire** sur le serveur ;
+2. port ouvert par **UPnP** au lancement et **refermé à la fermeture** ;
+3. **message clair** si la box est en IP partagée (Free sans IP « full-stack », box 4G/5G),
+   avec **Tailscale en secours**.
 
-## Ce qui ne change pas
+Les choix marqués *(choix de Claude)* ont été pris sans lui demander ; il peut les changer.
+Les gros choix ouverts sont dans `docs/A-VALIDER.md`.
 
-- Un serveur dédié (PC toujours allumé, `deploiement/`) reste possible et prioritaire :
-  s'il répond, personne n'héberge.
-- L'historique « Pendant ton absence » et le pont Discord ne marchent que s'il existe un
-  serveur dédié avec son bot (dit clairement dans l'interface et le guide).
+## Pourquoi ça colle
+
+Le groupe compte 2 à 5 personnes qui jouent ensemble : le serveur n'a besoin d'exister que pendant
+qu'on joue, et à ce moment-là un PC est forcément allumé.
+
+Défauts connus et acceptés :
+- si l'hôte quitte, l'appel coupe quelques secondes, le temps qu'un secours prenne le relais ;
+- l'historique stocké par le serveur ne suit pas d'un hôte à l'autre ;
+- ouvrir un port expose le PC de l'hôte (d'où le mot de passe obligatoire et la fermeture du port).
 
 ## Les briques
 
-| Besoin | Solution | Pourquoi |
-|---|---|---|
-| Le serveur | **mumble-server officiel 1.5**, lancé par l'appli comme processus enfant | Éprouvé ; c'est celui contre lequel le client a été testé. Windows : `mumble_server-1.5.939.x64.exe` (installeur officiel, 39 Mo), installé une fois. Linux : paquet `mumble-server`. Starling est écarté : il annonce le protocole Fancy et le client publié échange mal avec lui (étape « M2c »). *(choix de Claude)* |
-| Trouver l'hôte | **DuckDNS** (gratuit, sans carte) : un nom fixe `<groupe>.duckdns.org` que l'appli hôte met à jour avec sa propre adresse (`https://www.duckdns.org/update?domains=…&token=…&ip=`) | Pas de serveur central à payer. *(choix de Claude)* |
-| Ouvrir la box | **UPnP** avec la crate `igd-next` (maintenue, oct. 2026) : redirection 64738 TCP + UDP vers le PC hôte, supprimée à l'arrêt, renouvelée toutes les 20 min avec un bail court | Livebox et Freebox savent le faire si l'UPnP est actif. |
-| Même certificat quel que soit l'hôte | Le groupe partage **un** certificat serveur (clé + cert PEM) créé une fois | Sinon la vérification « premier contact » alerterait à chaque changement d'hôte. |
-| Configuration du groupe | Un fichier `groupe.json` : nom DuckDNS, jeton DuckDNS, mot de passe serveur, certificat serveur, liste des salons | Transmis une fois aux potes (fichier ou lien d'invitation). |
+| Besoin | Solution |
+|---|---|
+| Le serveur | **mumble-server officiel 1.5**, lancé par l'appli comme processus enfant avec un `.ini` généré. L'hôte principal et les secours l'installent une fois (Windows : `mumble_server-1.5.939.x64.exe`, 39 Mo ; Linux : paquet `mumble-server`). L'appli le cherche aux emplacements standard. Elle ne télécharge et n'exécute jamais d'installeur toute seule. *(choix de Claude ; l'intégrer à l'installeur est dans A-VALIDER)* |
+| Trouver l'hôte | **DuckDNS** (gratuit, sans carte) : nom fixe `<groupe>.duckdns.org`, mis à jour par l'hôte. La mise à jour se fait avec `ip=` vide : DuckDNS prend alors l'adresse vue depuis Internet, sans service tiers en plus. *(choix de Claude)* |
+| Ouvrir la box | **UPnP**, crate `igd-next` : redirection 64738 TCP + UDP vers le PC hôte. On demande un bail d'1 h, renouvelé toutes les 20 min. Si la box n'accepte que les baux permanents (erreur 725), on passe en bail 0. Dans tous les cas : suppression à la fermeture, et au démarrage suivant suppression des restes portant notre description (`Fancy Mumble`). |
+| Même certificat chez tous les hôtes | Un certificat serveur de groupe (clé + cert PEM) créé une fois. Sans lui, la vérification du certificat alerterait à chaque changement d'hôte. |
+| Configuration du groupe | Fichier `groupe.json`, transmis une fois aux potes. Il contient : nom et jeton DuckDNS, mot de passe serveur (généré, 20 caractères), certificat serveur, liste ordonnée des hôtes (le premier est l'hôte principal), salons. |
 
 ## Déroulé au lancement
 
-1. L'appli lit `groupe.json`. S'il n'existe pas, rien ne change (mode normal).
-2. Elle résout `<groupe>.duckdns.org` et tente une connexion TLS (4 s max) en exigeant
+1. Sans `groupe.json`, rien ne change.
+2. L'appli résout `<groupe>.duckdns.org` et tente une connexion TLS (4 s au maximum). Elle exige
    l'empreinte du certificat du groupe.
-3. **Un serveur répond** : connexion normale.
-4. **Personne ne répond** et l'option « Héberger automatiquement » est active :
-   a. attente aléatoire de 0 à 3 s, puis nouvel essai (évite que deux potes hébergent ensemble) ;
-   b. lancement de mumble-server avec un `.ini` généré : port 64738, mot de passe du groupe,
-      certificat du groupe, `users=10`, base dans le dossier de données de l'appli ;
-   c. ouverture du port par UPnP ; si l'UPnP échoue, message clair :
-      « Ta box refuse l'ouverture automatique : ouvre le port 64738 (TCP et UDP) », lien vers le guide ;
-   d. lecture de l'adresse publique (UPnP `GetExternalIPAddress`, sinon un service type ipify) ;
-      si l'adresse est privée ou partagée (CGNAT, `100.64.0.0/10`), message :
+3. **Un serveur répond** : connexion normale, même si c'est un secours qui héberge. L'hôte principal
+   arrivé après ne reprend pas la main, car ça couperait l'appel.
+4. **Personne ne répond** :
+   - l'hôte principal héberge tout de suite ;
+   - le secours de rang *k* attend `5 s × k` plus un tirage aléatoire de 0 à 2 s, puis réessaie
+     avant d'héberger ;
+   - quelqu'un qui n'est pas dans la liste des hôtes n'héberge jamais : il affiche
+     « Personne n'héberge pour l'instant » et réessaie toutes les 15 s.
+5. Pour héberger :
+   1. on refuse si le mot de passe du groupe est vide ;
+   2. on lance mumble-server : port 64738, mot de passe, certificat du groupe, `users=10`,
+      base dans le dossier de données de l'appli ;
+   3. on ouvre le port par UPnP. Si ça échoue : « Ta box refuse l'ouverture automatique :
+      ouvre le port 64738 (TCP et UDP) », avec un lien vers le guide pas à pas Livebox et Freebox ;
+   4. on demande à la box son adresse publique (`GetExternalIPAddress`). Si elle est privée ou
+      partagée (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`), on affiche :
       « Ta connexion ne peut pas héberger (adresse IP partagée). Chez Free : demande une IP
-      full-stack dans l'espace abonné. » et on n'héberge pas ;
-   e. mise à jour DuckDNS ;
-   f. l'appli se connecte à son propre serveur (`127.0.0.1`).
-5. À la fermeture : retrait de la redirection UPnP, arrêt propre du serveur.
+      full-stack dans ton espace abonné. Sinon : Tailscale. » ;
+   5. **secours Tailscale** : si l'hôte a une adresse Tailscale (interface en `100.64/10` nommée
+      Tailscale), on publie cette adresse sur DuckDNS. Message : « Mode Tailscale : seuls les
+      potes qui ont Tailscale pourront se connecter » ;
+   6. on met à jour DuckDNS ;
+   7. l'appli se connecte à son propre serveur (`127.0.0.1`).
+6. À la fermeture (et à l'arrêt du mode hôte) : on supprime la redirection UPnP, puis on arrête
+   proprement le serveur.
 
-## Changement d'hôte (étape 2)
+## Changement d'hôte
 
-Quand l'hôte part, les autres perdent la connexion. La reconnexion automatique réessaie le nom
-DuckDNS. Pour éviter le cache DNS (TTL 60 s), la résolution interroge directement les serveurs de
-noms de DuckDNS. Si rien ne répond, l'élection de l'étape 4 recommence ; le premier qui héberge met
-à jour DuckDNS, les autres le trouvent.
-
-Les salons sont recréés à partir de `groupe.json` à chaque démarrage d'un hôte. Les pseudos
-enregistrés ne suivent pas d'un hôte à l'autre (limite connue de l'étape 1 et 2).
+La reconnexion automatique réessaie le nom DuckDNS. Pour ne pas rester bloqué sur l'ancienne
+adresse en cache (TTL 60 s), on interroge directement les serveurs de noms de DuckDNS. Si personne
+ne répond, l'élection de l'étape 4 recommence.
 
 ## Sécurité
 
+- Mot de passe serveur obligatoire, généré aléatoirement.
+- Le certificat est vérifié par empreinte : un faux serveur ne peut pas se faire passer pour le
+  groupe, même si le nom DuckDNS est détourné.
 - Le jeton DuckDNS permet de rediriger le nom : il n'est donné qu'aux membres du groupe.
-- La vérification d'empreinte empêche un faux serveur de se faire passer pour le groupe, même si
-  le nom DuckDNS était détourné.
-- Le mot de passe serveur reste obligatoire.
-- L'hôte expose son adresse IP aux membres du groupe uniquement (ceux qui ont `groupe.json`).
+- Seul le port 64738 est ouvert, et seulement pendant l'hébergement.
+- `groupe.json` contient des secrets : il n'est jamais versionné (`.gitignore`) et n'apparaît
+  jamais dans les journaux.
 
 ## Coût pour l'hôte
 
-mumble-server pour 5 personnes : quelques Mo de mémoire, moins de 1 % de processeur, environ
-0,3 Mbit/s d'envoi. Aucun impact visible en jeu. Aucun lien avec Vanguard (programme normal,
-rien d'injecté).
+Pour 5 personnes, mumble-server consomme quelques Mo de mémoire, moins de 1 % de processeur et
+environ 0,3 Mbit/s en envoi. Aucun lien avec Vanguard : c'est un programme normal, rien n'est
+injecté dans le jeu.
 
 ## Étapes de réalisation
 
-1. Module Rust `hosting` (processus mumble-server, `.ini`, UPnP, DuckDNS, détection CGNAT),
-   avec tests unitaires (décisions pures) ; commande Tauri « héberger / arrêter ».
-2. Écran « Groupe » : importer `groupe.json` (ou créer le groupe : génère certificat et mot de
-   passe), option « Héberger automatiquement », état (« C'est toi qui héberges »).
+1. Crate indépendante `crates/fancy-hosting`, réutilisable quelle que soit la base retenue. Elle
+   gère `groupe.json`, le `.ini`, le processus mumble-server, l'UPnP, DuckDNS, la détection d'IP
+   partagée et de Tailscale, et les règles d'élection. Les fonctions de décision pures sont
+   testées.
+2. Commandes Tauri et écran « Groupe » : créer ou importer le groupe, état « C'est toi qui
+   héberges », messages d'erreur ci-dessus.
 3. Élection au lancement et changement d'hôte.
-4. Guide : ouvrir le port à la main sur Livebox et Freebox si l'UPnP est coupé ; demander l'IP
-   full-stack chez Free.
+4. Guide pas à pas : ouvrir le port sur Livebox et Freebox si l'UPnP est coupé, demander l'IP
+   full-stack chez Free, installer Tailscale.
+
+## Autres options notées (pas retenues pour l'instant)
+
+- Hôte fixe toujours allumé (PC ou Raspberry Pi), avec DuckDNS et le port ouvert une fois :
+  `deploiement/` reste valable pour ça.
+- Offres gratuites d'hébergeurs Mumble (MumbleMe, 5 places), à tester par le propriétaire du fork.
+  Si l'inscription ne demande pas de carte, c'est un serveur toujours allumé, sans rien à ouvrir.
