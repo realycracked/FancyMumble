@@ -34,7 +34,7 @@ jobs:
   # so an opted-in client rolls onto stable by itself when it ships.
   version-check:
     name: Version consistency
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       is_beta: ${{ steps.channel.outputs.is_beta }}
       version: ${{ steps.channel.outputs.version }}
@@ -110,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     env:
       # Clippy and the unit tests compile mumble-tauri, whose build.rs would
       # otherwise probe for the Qt MinGW kit to build the minimal client and,
@@ -226,7 +226,7 @@ jobs:
 
   deny:
     name: cargo-deny
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
 
@@ -258,7 +258,7 @@ jobs:
 
   miri:
     name: Miri (unsafe UB check)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
 
@@ -311,7 +311,7 @@ jobs:
           # unable to install the stable release over it. The updater only
           # ever consumes the NSIS installer and the AppImage anyway.
           - name: Linux
-            os: ubuntu-latest
+            os: ubuntu-24.04
             beta-bundles: "appimage"
           - name: Windows
             os: windows-latest
@@ -449,7 +449,7 @@ jobs:
   build-android:
     name: Build (Android)
     needs: [version-check]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -659,7 +659,7 @@ jobs:
             qt-arch: win64_mingw
             qt-tools: tools_mingw1310
           - name: Linux
-            os: ubuntu-latest
+            os: ubuntu-24.04
             rust: stable
             qt-arch: linux_gcc_64
             qt-tools: ''
@@ -802,7 +802,7 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
 

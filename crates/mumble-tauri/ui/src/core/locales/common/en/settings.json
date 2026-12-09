@@ -306,6 +306,8 @@
     "evtVoiceActivityDesc": "Someone started speaking in your channel",
     "evtSelfMuted": "Self muted",
     "evtSelfMutedDesc": "You muted or unmuted your microphone",
+    "evtSelfDeafened": "Self deafened",
+    "evtSelfDeafenedDesc": "You deafened or undeafened yourself",
     "welcomeMessage": "Welcome message",
     "welcomeMessageHint": "Show the server's welcome message in a popup after connecting.",
     "welcomeHide": "Hide",

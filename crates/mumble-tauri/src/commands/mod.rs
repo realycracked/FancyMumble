@@ -23,6 +23,13 @@ pub(crate) mod draw_overlay;
 pub(crate) mod files;
 pub(crate) mod forum;
 pub(crate) mod game_overlay;
+/// The « Groupe » screen and the election at launch, over [`hosting`].
+#[cfg(not(target_os = "android"))]
+pub(crate) mod group;
+/// "Whoever launches the app hosts": the group file, mumble-server, UPnP and
+/// DuckDNS. Desktop only: a phone does not host.
+#[cfg(not(target_os = "android"))]
+pub(crate) mod hosting;
 pub(crate) mod image;
 pub(crate) mod invites;
 pub(crate) mod keyshare;
@@ -55,6 +62,8 @@ pub(crate) mod scheduled_message;
 pub(crate) mod screenshare;
 pub(crate) mod server;
 pub(crate) mod server_settings;
+/// Remembering a server certificate the user agreed to trust.
+pub(crate) mod server_trust;
 pub(crate) mod servers;
 pub(crate) mod signal_bridge;
 /// Native stream viewer commands (Linux + opt-in Windows); loud stubs on

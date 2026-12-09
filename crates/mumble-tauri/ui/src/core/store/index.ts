@@ -13,6 +13,7 @@ import { askServerGifSupport, forgetServerGifSupport } from "../features/chat/gi
 import { askServerVoiceSupport, forgetServerVoiceSupport } from "../features/chat/voice/voiceSupport";
 import { LOADED_WINDOW, LOADED_WINDOW_STEP } from "../features/chat/chatWindowing";
 import { reconnectDelayMs, shouldAutoReconnect } from "../utils/reconnectBackoff";
+import { parseTrustError, type ServerTrustPrompt } from "../features/server/serverTrust";
 import { findSavedInvite, findSavedPassword } from "../serverStorage";
 import { reconcileList, reconcileSet } from "./reconcile";
 import {
@@ -151,13 +152,17 @@ const volumeAppliedSessions = new Set<number>();
 /** Cached `autoReconnect` preference. The disconnect handler runs
  *  synchronously and must decide whether to schedule a retry without an
  *  async store read, so we mirror the persisted flag here and keep it in
- *  sync via the `preferences-changed` event. */
+ *  sync via the `preferences-changed` event.
+ *
+ *  Starts `false` and stays there until the preferences have actually been
+ *  read: the preference defaults to on, but retrying before knowing whether
+ *  the user switched it off would be acting against a choice not yet seen. */
 let autoReconnectEnabled = false;
 if (typeof window !== "undefined") {
   void import("../preferencesStorage")
     .then(({ getPreferences }) => getPreferences())
     .then((p) => {
-      autoReconnectEnabled = p.autoReconnect ?? false;
+      autoReconnectEnabled = p.autoReconnect ?? true;
     })
     .catch(() => {});
   window.addEventListener("preferences-changed", (e) => {
@@ -846,6 +851,17 @@ export interface AppState
   /** Dismiss the password / 2FA prompt without retrying. */
   dismissPasswordPrompt: () => void;
 
+  /** Set when a connect was refused because the server's TLS certificate is
+   *  unknown or changed: the fingerprints to show the user, and who to dial
+   *  again as if they trust it.  Outside INITIAL, so the disconnect that
+   *  follows the refusal does not take the question away. */
+  serverTrustPrompt: ServerTrustPrompt | null;
+  /** The user trusts the certificate in `serverTrustPrompt`: store its
+   *  fingerprint for that server, then connect again. */
+  trustServerAndReconnect: () => Promise<void>;
+  /** The user does not trust it: drop the question and stay disconnected. */
+  dismissServerTrustPrompt: () => void;
+
   // Plugin lifecycle
   /** Handle a host broadcast that a server plugin was disabled at runtime:
    *  drop it from the registry, clear its feature state, log an activity entry,
@@ -1192,6 +1208,9 @@ export const useAppStore = create<AppState>()((set, get, store) => ({
   disableOsmMaps: false,
   enableExternalEmbeds: false,
   streamerMode: false,
+
+  // Outside INITIAL: the refusal is followed by a disconnect that resets it.
+  serverTrustPrompt: null,
 
   // Multi-server (Phase C): outside INITIAL so it survives single-session disconnects.
   sessions: [],
@@ -1963,6 +1982,27 @@ export const useAppStore = create<AppState>()((set, get, store) => ({
     });
   },
 
+  trustServerAndReconnect: async () => {
+    const prompt = get().serverTrustPrompt;
+    if (!prompt) return;
+    set({ serverTrustPrompt: null });
+    try {
+      await invoke("trust_server_certificate", {
+        host: prompt.host,
+        port: prompt.port,
+        fingerprint: prompt.problem.fingerprint,
+      });
+    } catch (e) {
+      set({ status: "disconnected", error: String(e) });
+      return;
+    }
+    await get().connect(prompt.host, prompt.port, prompt.username, prompt.certLabel);
+  },
+
+  dismissServerTrustPrompt: () => {
+    set({ serverTrustPrompt: null });
+  },
+
   // -- Plugin lifecycle -------------------------------------------
 
   recordPluginDisabled: (name) => {
@@ -2179,6 +2219,13 @@ export const useAppStore = create<AppState>()((set, get, store) => ({
 // --- Live Doc native-event dispatcher -----------------------------
 
 /** Native `fancy-live-doc-invite` event payload (server -> client). */
+/** Set on a `connection-rejected` refused for its certificate: the server
+ *  whose fingerprint the user is asked about. */
+interface CertTrustTarget {
+  certHost?: string | null;
+  certPort?: number | null;
+}
+
 interface LiveDocInviteEvent {
   channelId: number;
   slug: string;
@@ -3202,12 +3249,17 @@ export async function initEventListeners(navigate: (path: string) => void): Prom
         const payload = event.payload;
         const eventServerId =
           typeof payload === "object" && payload !== null ? (payload.serverId ?? null) : null;
-        const eventReason =
+        const rawReason =
           typeof payload === "string"
             ? payload
             : typeof payload === "object" && payload !== null
               ? payload.reason
               : null;
+        // A refused certificate is put to the user by the rejection listener;
+        // here it is only a reason, and a sentence rather than the wire form.
+        const eventReason = parseTrustError(rawReason)
+          ? i18next.t("server:serverTrust.notTrusted")
+          : rawReason;
         // The next connection to that server asks again.
         if (eventServerId) forgetServerVoiceSupport(eventServerId);
 
@@ -3477,12 +3529,53 @@ export async function initEventListeners(navigate: (path: string) => void): Prom
     ),
 
     // Server rejected the connection.
-    await listen<{ serverId?: string | null; reason: string; reject_type: number | null }>(
+    await listen<{ serverId?: string | null; reason: string; reject_type: number | null } & CertTrustTarget>(
       TauriEvent.ConnectionRejected,
       async (event) => {
+        const eventServerId = event.payload.serverId ?? null;
+        // The server's certificate is not one the user agreed to.  That is a
+        // question for the user, not an error, and it is asked whichever tab
+        // the attempt belongs to: no connection exists until it is answered.
+        const trustProblem = parseTrustError(event.payload.reason);
+        if (trustProblem) {
+          const { pendingConnect, sessions, activeServerId } = useAppStore.getState();
+          // Another tab, still connected, keeps its own status; the refusal
+          // only becomes the visible state when it is about the session on
+          // screen, or when there is none.
+          const affectsActive =
+            eventServerId === null || activeServerId === null || eventServerId === activeServerId;
+          // Never retried on its own: only the user's answer dials again.
+          if (affectsActive) serverRejectedConnection = true;
+          const host = event.payload.certHost ?? pendingConnect?.host ?? null;
+          const port = event.payload.certPort ?? pendingConnect?.port ?? null;
+          const identity =
+            pendingConnect && pendingConnect.host === host && pendingConnect.port === port
+              ? pendingConnect
+              : (sessions.find((s) => s.id === eventServerId) ?? null);
+          const notTrusted = i18next.t("server:serverTrust.notTrusted");
+          if (eventServerId) {
+            useAppStore.setState((prev) => ({
+              sessionErrors: { ...prev.sessionErrors, [eventServerId]: notTrusted },
+            }));
+          }
+          if (affectsActive) {
+            useAppStore.setState({ status: "disconnected", error: notTrusted, bootstrapStage: null });
+          }
+          if (host !== null && port !== null && identity) {
+            useAppStore.setState({
+              serverTrustPrompt: {
+                host,
+                port,
+                username: identity.username,
+                certLabel: identity.certLabel ?? null,
+                problem: trustProblem,
+              },
+            });
+          }
+          return;
+        }
         // Always remember the rejection reason for this session so the
         // user sees it when they switch to its tab.
-        const eventServerId = event.payload.serverId ?? null;
         if (eventServerId) {
           useAppStore.setState((prev) => ({
             sessionErrors: { ...prev.sessionErrors, [eventServerId]: event.payload.reason },

@@ -14,6 +14,7 @@ members = [
     "crates/fancy-screenshare",
     "crates/fancy-presence",
     "crates/fancy-gamedetect",
+    "crates/fancy-hosting",
     "crates/mumble-tauri",
 ]
 # The Mumble server-side plugin host crates (mumble-plugin-api, mumble-file-server,

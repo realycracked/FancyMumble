@@ -314,7 +314,7 @@ export default function SettingsPage() {
   const [enableRichPresence, setEnableRichPresence] = useState(false);
   const [richPresenceArtwork, setRichPresenceArtwork] = useState(true);
   const richPresenceStatus = useAppStore((state) => state.richPresenceStatus);
-  const [autoReconnect, setAutoReconnect] = useState(false);
+  const [autoReconnect, setAutoReconnect] = useState(true);
   const [autoUpdateOnStartup, setAutoUpdateOnStartup] = useState(false);
   const [betaUpdates, setBetaUpdates] = useState(false);
   const [persistDms, setPersistDms] = useState(false);
@@ -393,7 +393,7 @@ export default function SettingsPage() {
         setStreamerMode(prefs.streamerMode ?? false);
         setEnableRichPresence(prefs.enableRichPresence ?? false);
         setRichPresenceArtwork(prefs.richPresenceArtwork ?? true);
-        setAutoReconnect(prefs.autoReconnect ?? false);
+        setAutoReconnect(prefs.autoReconnect ?? true);
         setAutoUpdateOnStartup(prefs.autoUpdateOnStartup ?? false);
         setBetaUpdates(prefs.betaUpdates ?? false);
         setPersistDms(prefs.persistDms ?? false);

@@ -27,7 +27,7 @@
 /// `raw.githubusercontent.com`, which caches for a few minutes - a beta build
 /// can lag its release by that much, which is fine for an opt-in channel.
 pub(crate) const BETA_MANIFEST_URL: &str =
-    "https://raw.githubusercontent.com/Fancy-Mumble/FancyMumble/updater/beta.json";
+    "https://raw.githubusercontent.com/realycracked/FancyMumble/updater/beta.json";
 
 /// Environment override for the beta endpoint, honoured in debug builds only.
 ///

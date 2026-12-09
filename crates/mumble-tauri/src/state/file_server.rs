@@ -1028,6 +1028,7 @@ impl AppState {
     /// For non-public files, [`DownloadCredential`] must be supplied so the
     /// backend can perform the `POST /files/{id}/auth` exchange first.
     pub async fn download_file(&self, req: DownloadRequest) -> Result<u64, String> {
+        super::download_path::validate_download_destination(&req.dest_path)?;
         let client = &self.http_client;
         let mut download_url =
             reqwest::Url::parse(&req.url).map_err(|e| format!("invalid url: {e}"))?;

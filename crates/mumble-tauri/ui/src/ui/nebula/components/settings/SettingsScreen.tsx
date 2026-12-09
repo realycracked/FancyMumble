@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Box, useTheme } from "@mui/material";
+import { GAME_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import type { SettingsPageId } from "./SettingsNav";
 
 /**
@@ -14,6 +15,7 @@ const AccountSettings = lazy(() => import("./AccountSettings").then((m) => ({ de
 const AdvancedSettings = lazy(() =>
   import("./AdvancedSettings").then((m) => ({ default: m.AdvancedSettings })),
 );
+const GroupSettings = lazy(() => import("./GroupSettings").then((m) => ({ default: m.GroupSettings })));
 const ChannelsRolesSettings = lazy(() =>
   import("./ChannelsRolesSettings").then((m) => ({ default: m.ChannelsRolesSettings })),
 );
@@ -185,12 +187,13 @@ export function SettingsScreen({
             onManageIdentities={onNavigate && (() => onNavigate("identities"))}
           />
         )}
+        {page === "group" && <GroupSettings />}
         {page === "account" && <AccountSettings />}
         {page === "voice" && <VoiceSettings />}
         {page === "personalize" && <PersonalizeSettings />}
         {page === "notifications" && <NotificationsSettings />}
         {page === "privacy" && <PrivacySettings />}
-        {page === "overlay" && <OverlaySettings />}
+        {GAME_OVERLAY_AVAILABLE && page === "overlay" && <OverlaySettings />}
         {page === "localization" && <LocalizationSettings />}
         {page === "shortcuts" && <ShortcutsSettings />}
         {page === "identities" && (

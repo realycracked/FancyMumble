@@ -19,6 +19,7 @@
  */
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { DRAW_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 
 export interface DrawingOverlaySupport {
   /** Whether opening the overlay would work at all right now. */
@@ -43,11 +44,23 @@ export const ASSUMED_OVERLAY_SUPPORT: DrawingOverlaySupport = {
   excludedFromCapture: true,
 };
 
+/**
+ * What a build that keeps the overlay off reports, without asking anyone. The
+ * reason is the one the backend gives for the same refusal.
+ */
+export const DISABLED_OVERLAY_SUPPORT: DrawingOverlaySupport = {
+  available: false,
+  reason: "disabled-in-build",
+  followsWindows: false,
+  excludedFromCapture: false,
+};
+
 /** Ask the backend. Never throws, and never answers with nothing: an
  *  unreachable command means an old build, and a host that answers null is
  *  not a host at all (a component preview) - the overlay behaved as the
  *  optimistic default claims in both. */
 export async function fetchDrawingOverlaySupport(): Promise<DrawingOverlaySupport> {
+  if (!DRAW_OVERLAY_AVAILABLE) return DISABLED_OVERLAY_SUPPORT;
   try {
     const support = await invoke<DrawingOverlaySupport | null>("drawing_overlay_support");
     return support ?? ASSUMED_OVERLAY_SUPPORT;
@@ -64,7 +77,9 @@ export async function fetchDrawingOverlaySupport(): Promise<DrawingOverlaySuppor
  * whatever identifies the current share.
  */
 export function useDrawingOverlaySupport(deps: readonly unknown[] = []): DrawingOverlaySupport {
-  const [support, setSupport] = useState<DrawingOverlaySupport>(ASSUMED_OVERLAY_SUPPORT);
+  const [support, setSupport] = useState<DrawingOverlaySupport>(
+    DRAW_OVERLAY_AVAILABLE ? ASSUMED_OVERLAY_SUPPORT : DISABLED_OVERLAY_SUPPORT,
+  );
   useEffect(() => {
     let active = true;
     void fetchDrawingOverlaySupport().then((result) => {

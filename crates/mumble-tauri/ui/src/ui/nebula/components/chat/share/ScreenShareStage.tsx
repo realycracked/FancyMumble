@@ -34,6 +34,7 @@ import {
   overlayReasonKey,
   useDrawingOverlaySupport,
 } from "@core/features/chat/stream/drawingOverlaySupport";
+import { DRAW_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import { GLASS_BG, GLASS_BLUR, GLASS_LINE, OverlayButton, WELL_BG } from "./overlayChrome";
 
 // Heavy and off screen at rest: the panel pulls in a chart.
@@ -715,7 +716,7 @@ export function ScreenShareStage({ feeds, share, onOpenQuality }: Readonly<Scree
                   screenshotsAllowed: isLinux ? undefined : !capture.hidden,
                   onToggleScreenshots: isLinux ? undefined : () => capture.setHidden(!capture.hidden),
                   overlayOn: desktopOverlay,
-                  onToggleOverlay: toggleDesktopOverlay,
+                  onToggleOverlay: DRAW_OVERLAY_AVAILABLE ? toggleDesktopOverlay : undefined,
                   overlayUnavailable: overlaySupport.available
                     ? undefined
                     : t(`chat:${overlayReasonKey(overlaySupport.reason)}` as const),

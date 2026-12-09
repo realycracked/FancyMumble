@@ -44,6 +44,7 @@ use mumble_protocol::persistent::wire::{
 use mumble_protocol::persistent::{KeyTrustLevel, PchatProtocol};
 use mumble_protocol::proto::mumble_tcp;
 use mumble_protocol::state::ServerState;
+use mumble_protocol::transport::server_trust::ServerCertPolicy;
 use mumble_protocol::transport::tcp::{TcpConfig, TcpTransport};
 
 /// How long to wait for the server to respond.
@@ -63,7 +64,9 @@ fn tcp_config_with_cert(cert_pem: Option<Vec<u8>>, key_pem: Option<Vec<u8>>) -> 
     TcpConfig {
         server_host: HOST.into(),
         server_port: port(),
-        accept_invalid_certs: true,
+        // A throw-away test server with a fresh self-signed certificate:
+        // there is no user to ask, and nothing worth protecting.
+        server_trust: ServerCertPolicy::InsecureAcceptAny,
         client_cert_pem: cert_pem,
         client_key_pem: key_pem,
     }

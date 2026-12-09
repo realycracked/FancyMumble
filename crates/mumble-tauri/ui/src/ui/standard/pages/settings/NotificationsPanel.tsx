@@ -82,6 +82,11 @@ function buildEventDefs(
       label: t("notifications.evtSelfMuted"),
       description: t("notifications.evtSelfMutedDesc"),
     },
+    {
+      key: "selfDeafened",
+      label: t("notifications.evtSelfDeafened"),
+      description: t("notifications.evtSelfDeafenedDesc"),
+    },
   ];
 }
 

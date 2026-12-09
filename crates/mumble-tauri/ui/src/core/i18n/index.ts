@@ -4,8 +4,11 @@ import { initReactI18next } from "react-i18next";
 
 // Only the source/fallback language (en) is bundled eagerly.  de/fr/zh (and any
 // custom languages) load on demand via the backend below, keeping ~200 kB of
-// inactive-language JSON off the startup heap.  The full 4-language set for the
-// translation editor lives in `./builtInBundles.ts` (loaded with that lazy page).
+// inactive-language JSON off the startup heap.  That includes fr, the language
+// a new profile starts in (see DEFAULT_LANGUAGE): it is fetched as its own
+// chunk at startup, and en covers the moment before it lands.  The full
+// 4-language set for the translation editor lives in `./builtInBundles.ts`
+// (loaded with that lazy page).
 import enCommon from "../locales/common/en/common.json";
 import enSettings from "../locales/common/en/settings.json";
 import enChat from "../locales/common/en/chat.json";
@@ -70,8 +73,27 @@ const NAMESPACE_SOURCES: Record<I18nNamespace, { group: string; file: string }> 
 
 export const LANGUAGE_STORAGE_KEY = "mumble-language";
 
-/** Source language used as the reference when adding a new translation. */
+/**
+ * Source language used as the reference when adding a new translation, and the
+ * one a key missing from any other language falls back to: it is the only
+ * catalogue guaranteed to be complete.
+ */
 export const SOURCE_LANGUAGE: BuiltInLanguage = "en";
+
+/**
+ * The language a profile that has never chosen one starts in.
+ *
+ * French, because this fork is made for a French-speaking group. It is a
+ * starting point and nothing more: the choice made in Settings is stored under
+ * {@link LANGUAGE_STORAGE_KEY} and always wins, so English, German and Chinese
+ * stay one click away. Deliberately not the browser's language - on a machine
+ * whose system happens to be in English the group would otherwise get an
+ * English client by accident.
+ */
+export const DEFAULT_LANGUAGE: BuiltInLanguage = "fr";
+
+/** Name of the detector that answers {@link DEFAULT_LANGUAGE}. */
+const DEFAULT_LANGUAGE_DETECTOR = "defaultLanguage";
 
 /**
  * Picker mode wraps every translation with an invisible header that
@@ -202,9 +224,20 @@ i18n.use({
   },
 });
 
+/**
+ * Looks in `localStorage` for a stored choice, then answers the default.
+ *
+ * The default is a detector of its own, last in the order, rather than the
+ * head of `fallbackLng`: that option also decides where a *missing key* is
+ * looked up, and that has to stay the complete source language whichever
+ * language is showing.
+ */
+const languageDetector = new LanguageDetector();
+languageDetector.addDetector({ name: DEFAULT_LANGUAGE_DETECTOR, lookup: () => DEFAULT_LANGUAGE });
+
 void i18n
   .use(lazyLocaleBackend)
-  .use(LanguageDetector)
+  .use(languageDetector)
   .use(initReactI18next)
   .init({
     resources: EN_RESOURCES,
@@ -220,7 +253,7 @@ void i18n
     interpolation: { escapeValue: false },
     react: { useSuspense: false },
     detection: {
-      order: ["localStorage", "navigator"],
+      order: ["localStorage", DEFAULT_LANGUAGE_DETECTOR],
       caches: ["localStorage"],
       lookupLocalStorage: LANGUAGE_STORAGE_KEY,
     },

@@ -10,6 +10,9 @@
 .env.*
 !.env.example
 !.env.sample
+# Self-hosting group file: DuckDNS token, server password and server key
+# (docs/HEBERGEMENT-AUTOMATIQUE.md). Never versioned, wherever it lands.
+groupe.json
 
 # ---- Node / frontend (crates/mumble-tauri/ui) ----
 # Any node_modules, including the stray vitest cache a root-level test run leaves.

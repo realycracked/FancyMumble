@@ -66,6 +66,7 @@ const EVENT_KEYS = {
   streamStart: ["notifications.evtStreamStart", "notifications.evtStreamStartDesc"],
   voiceActivity: ["notifications.evtVoiceActivity", "notifications.evtVoiceActivityDesc"],
   selfMuted: ["notifications.evtSelfMuted", "notifications.evtSelfMutedDesc"],
+  selfDeafened: ["notifications.evtSelfDeafened", "notifications.evtSelfDeafenedDesc"],
 } as const satisfies Record<NotificationEvent, readonly [string, string]>;
 
 /**

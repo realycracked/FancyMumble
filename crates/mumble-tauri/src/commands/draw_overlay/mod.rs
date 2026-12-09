@@ -43,6 +43,11 @@ mod tracker;
 #[cfg(target_os = "windows")]
 mod win_tracker;
 
+/// Machine-readable reason reported, and the error returned, when the build
+/// keeps the overlay off (see [`crate::constants::DRAW_OVERLAY_AVAILABLE`]).
+#[cfg(not(target_os = "android"))]
+const DISABLED_IN_BUILD: &str = "disabled-in-build";
+
 /// Stable label used for the (single) drawing-overlay window.
 /// Picked up by the frontend's `App.tsx` window-kind dispatcher.
 #[cfg(not(target_os = "android"))]
@@ -80,6 +85,9 @@ struct OverlayPlacement {
 /// only feed the legacy fallback: pixel dimensions and surface kind of
 /// the shared track from `MediaStreamTrack.getSettings()`, used to guess
 /// the shared window or monitor when no Rust broadcast is active.
+///
+/// Refused outright, before anything is recorded or opened, in a build where
+/// [`crate::constants::DRAW_OVERLAY_AVAILABLE`] is off.
 #[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub(crate) async fn open_drawing_overlay(
@@ -92,6 +100,10 @@ pub(crate) async fn open_drawing_overlay(
     display_surface: Option<String>,
 ) -> Result<(), String> {
     use tauri::Manager;
+
+    if !crate::constants::DRAW_OVERLAY_AVAILABLE {
+        return Err(DISABLED_IN_BUILD.to_owned());
+    }
 
     if let Ok(mut slot) = state.draw_overlay_context.lock() {
         *slot = Some(DrawOverlayContext {
@@ -698,9 +710,21 @@ pub(crate) struct DrawingOverlaySupport {
 }
 
 /// Report [`DrawingOverlaySupport`] for this session.
+///
+/// Always "unavailable" in a build where
+/// [`crate::constants::DRAW_OVERLAY_AVAILABLE`] is off, so no client offers a
+/// toggle that `open_drawing_overlay` would refuse.
 #[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub(crate) fn drawing_overlay_support() -> DrawingOverlaySupport {
+    if !crate::constants::DRAW_OVERLAY_AVAILABLE {
+        return DrawingOverlaySupport {
+            available: false,
+            reason: Some(DISABLED_IN_BUILD.to_owned()),
+            follows_windows: false,
+            excluded_from_capture: false,
+        };
+    }
     #[cfg(target_os = "linux")]
     {
         use crate::platform::linux::display::{self, DisplayBackend};

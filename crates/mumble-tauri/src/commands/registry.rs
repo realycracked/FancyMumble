@@ -18,6 +18,8 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         super::connection::connect,
         super::connection::disconnect,
         super::connection::get_status,
+        // Stores the certificate fingerprint the user agreed to trust.
+        super::server_trust::trust_server_certificate,
         super::servers::list_servers,
         super::servers::get_active_server,
         super::servers::set_active_server,
@@ -365,6 +367,32 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         super::stream_view::native_stream_audio_playout,
         super::stream_view::set_native_stream_audio_volume,
         super::stream_view::native_stream_view_stats,
+        // -- self-hosting: whoever launches the app hosts (desktop only) --
+        #[cfg(not(target_os = "android"))]
+        super::hosting::hosting_status,
+        #[cfg(not(target_os = "android"))]
+        super::hosting::hosting_start,
+        #[cfg(not(target_os = "android"))]
+        super::hosting::hosting_stop,
+        #[cfg(not(target_os = "android"))]
+        super::hosting::group_create,
+        #[cfg(not(target_os = "android"))]
+        super::hosting::group_import,
+        // The « Groupe » screen and the election at launch.
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_overview,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_join,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_host_now,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_stop_hosting,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_election_restart,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_take_connect_request,
+        #[cfg(not(target_os = "android"))]
+        super::group::commands::group_export,
         // -- discord rich presence (desktop only) ----------------------
         #[cfg(not(target_os = "android"))]
         super::presence::presence_set_enabled,

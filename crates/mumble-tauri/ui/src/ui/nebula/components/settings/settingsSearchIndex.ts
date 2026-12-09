@@ -19,6 +19,7 @@
  * the heading a result points at: those controls publish their title as a
  * `data-settings-anchor`.
  */
+import { RICH_PRESENCE_AVAILABLE } from "@core/constants/forkPolicy";
 import type { SettingsPageId } from "./SettingsNav";
 
 export interface SettingsSearchEntry {
@@ -108,6 +109,26 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     title: "What the card shows",
     titleKey: "nebulaSettings:profile.whatTheCardShows",
     keywords: ["visibility", "hide fields"],
+  },
+
+  // -- Group --------------------------------------------------------
+  {
+    page: "group",
+    title: "Group",
+    titleKey: "nebulaSettings:group.title",
+    keywords: ["groupe", "duckdns", "host", "hosting", "héberger", "own server", "friends"],
+  },
+  {
+    page: "group",
+    title: "Host automatically",
+    titleKey: "nebulaSettings:group.autoHost.title",
+    keywords: ["host", "hosting", "héberger", "automatic", "launch"],
+  },
+  {
+    page: "group",
+    title: "Your host ID",
+    titleKey: "nebulaSettings:group.myId.title",
+    keywords: ["host id", "identifiant", "certificate hash"],
   },
 
   // -- Account ------------------------------------------------------
@@ -398,18 +419,24 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     titleKey: "privacy.streamerMode",
     keywords: ["stream", "hide ip"],
   },
-  {
-    page: "privacy",
-    title: "Rich presence",
-    titleKey: "privacy.richPresence",
-    keywords: ["discord", "game activity", "playing"],
-  },
-  {
-    page: "privacy",
-    title: "Rich presence artwork",
-    titleKey: "privacy.richPresenceArtwork",
-    keywords: ["discord", "artwork", "game art", "cover"],
-  },
+  // Indexed only where the page draws them: a build that keeps rich presence
+  // off has no such rows, and a result that lands on nothing is worse than none.
+  ...(RICH_PRESENCE_AVAILABLE
+    ? ([
+        {
+          page: "privacy",
+          title: "Rich presence",
+          titleKey: "privacy.richPresence",
+          keywords: ["discord", "game activity", "playing"],
+        },
+        {
+          page: "privacy",
+          title: "Rich presence artwork",
+          titleKey: "privacy.richPresenceArtwork",
+          keywords: ["discord", "artwork", "game art", "cover"],
+        },
+      ] satisfies SettingsSearchEntry[])
+    : []),
 
   // -- Language & format --------------------------------------------
   {

@@ -21,6 +21,9 @@ use tauri::{AppHandle, Emitter};
 /// Event carrying the full presence picture to the frontend.
 pub(crate) const PRESENCE_EVENT: &str = "rich-presence-changed";
 
+/// What enabling the listener answers in a build that keeps it off.
+const PRESENCE_LOCKED: &str = "rich presence is disabled in this build";
+
 /// Artwork edge length requested from the CDN. Presence cards are small; the
 /// next size up quadruples the bytes for no visible gain.
 const ARTWORK_SIZE: u16 = 256;
@@ -93,6 +96,11 @@ impl PresenceManager {
     ///
     /// Safe to call repeatedly with the same value: enabling an already
     /// running listener only updates the artwork preference.
+    ///
+    /// Enabling is refused in a build where
+    /// [`crate::constants::RICH_PRESENCE_AVAILABLE`] is off. This is the only
+    /// place the listener is ever started, so the refusal covers the command,
+    /// the startup restore and any future caller alike.
     pub(crate) async fn set_enabled(
         &self,
         app: &AppHandle,
@@ -100,6 +108,10 @@ impl PresenceManager {
         enabled: bool,
         resolve_artwork: bool,
     ) -> Result<PresenceStatus, String> {
+        if enabled && !crate::constants::RICH_PRESENCE_AVAILABLE {
+            return Err(PRESENCE_LOCKED.to_owned());
+        }
+
         self.shared
             .resolve_artwork
             .store(resolve_artwork, std::sync::atomic::Ordering::Relaxed);

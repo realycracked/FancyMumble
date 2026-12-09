@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GAME_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import { SETTINGS_NAV, visibleSettingsPages, type SettingsNavContext } from "./SettingsNav";
 
 const NOTHING: SettingsNavContext = {
@@ -16,16 +17,31 @@ describe("visibleSettingsPages", () => {
     // even disconnected - hiding them would leave the screen nearly empty.
     expect(ids(NOTHING)).toEqual([
       "profile",
+      "group",
       "voice",
       "personalize",
       "notifications",
       "privacy",
       "localization",
       "shortcuts",
-      "overlay",
+      // The overlay page exists only in a build that has an overlay.
+      ...(GAME_OVERLAY_AVAILABLE ? ["overlay"] : []),
       "identities",
       "advanced",
     ]);
+  });
+
+  it("never offers the game overlay in a build that keeps it off", () => {
+    // This fork locks the overlay off; nothing a server or session says may
+    // bring its settings page back.
+    expect(GAME_OVERLAY_AVAILABLE).toBe(false);
+    for (const context of [
+      NOTHING,
+      { accountSupported: true, onboardingSupported: true, hasPlugins: true, desktop: true },
+      { ...NOTHING, desktop: false },
+    ]) {
+      expect(ids(context)).not.toContain("overlay");
+    }
   });
 
   it("hides Account until the session is registered on a server that supports it", () => {
@@ -40,6 +56,8 @@ describe("visibleSettingsPages", () => {
 
   it("hides the hotkeys and the game overlay on a phone, which has neither", () => {
     expect(ids({ ...NOTHING, desktop: false })).not.toContain("shortcuts");
+    // Nor « Groupe »: a phone does not host.
+    expect(ids({ ...NOTHING, desktop: false })).not.toContain("group");
     expect(ids({ ...NOTHING, desktop: false })).not.toContain("overlay");
   });
 
@@ -65,6 +83,6 @@ describe("visibleSettingsPages", () => {
 
   it("gates every page through `available`, so none can be shown by accident", () => {
     const gated = SETTINGS_NAV.filter((entry) => entry.available !== undefined).map((e) => e.id);
-    expect(gated).toEqual(["account", "shortcuts", "overlay", "channels-roles", "plugins"]);
+    expect(gated).toEqual(["group", "account", "shortcuts", "overlay", "channels-roles", "plugins"]);
   });
 });

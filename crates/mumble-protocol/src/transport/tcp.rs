@@ -2,6 +2,9 @@
 //!
 //! Mumble uses TLS 1.2+ for its TCP control channel. This module handles
 //! connecting, framing, and sending/receiving [`ControlMessage`]s.
+//!
+//! Which server certificates the handshake accepts is decided by
+//! [`ServerCertPolicy`]; see [`crate::transport::server_trust`].
 
 use std::sync::Arc;
 
@@ -15,6 +18,7 @@ use tracing::{debug, trace, warn};
 use crate::error::{Error, Result};
 use crate::message::ControlMessage;
 use crate::transport::codec;
+use crate::transport::server_trust::{self, Refusal, ServerCertPolicy};
 
 /// Configuration for establishing a TCP connection to a Mumble server.
 #[derive(Debug, Clone)]
@@ -23,9 +27,10 @@ pub struct TcpConfig {
     pub server_host: String,
     /// TCP port the server listens on (default 64738).
     pub server_port: u16,
-    /// Accept invalid TLS certificates (self-signed). Defaults to `true`
-    /// because most Mumble servers use self-signed certs.
-    pub accept_invalid_certs: bool,
+    /// How the server's TLS certificate is checked. Defaults to trust on
+    /// first use with nothing pinned, which refuses a self-signed server
+    /// until the user has agreed to its fingerprint.
+    pub server_trust: ServerCertPolicy,
     /// Optional PEM-encoded client certificate chain for user registration.
     /// When present, these are sent during the TLS handshake.
     pub client_cert_pem: Option<Vec<u8>>,
@@ -38,7 +43,7 @@ impl Default for TcpConfig {
         Self {
             server_host: "localhost".into(),
             server_port: 64738,
-            accept_invalid_certs: true,
+            server_trust: ServerCertPolicy::default(),
             client_cert_pem: None,
             client_key_pem: None,
         }
@@ -59,6 +64,10 @@ impl std::fmt::Debug for TcpTransport {
 
 impl TcpTransport {
     /// Connect to a Mumble server over TLS.
+    ///
+    /// Fails with [`Error::UntrustedServer`] when the server's certificate is
+    /// not one [`TcpConfig::server_trust`] accepts; that error carries the
+    /// fingerprint the server presented.
     pub async fn connect(config: &TcpConfig) -> Result<Self> {
         let addr = format!("{}:{}", config.server_host, config.server_port);
         debug!(addr = %addr, "connecting TCP");
@@ -83,8 +92,8 @@ impl TcpTransport {
             warn!(error = %e, "could not disable Nagle on the control stream");
         }
 
-        let tls_config = build_tls_config(
-            config.accept_invalid_certs,
+        let (tls_config, refusal) = build_tls_config(
+            &config.server_trust,
             config.client_cert_pem.as_deref(),
             config.client_key_pem.as_deref(),
         )?;
@@ -104,7 +113,18 @@ impl TcpTransport {
             }
         };
 
-        let tls_stream = connector.connect(server_name, tcp_stream).await?;
+        let tls_stream = match connector.connect(server_name, tcp_stream).await {
+            Ok(stream) => stream,
+            // rustls only reports that the certificate was refused. The
+            // verifier kept the reason, fingerprints included, and that is
+            // what the caller needs in order to ask the user.
+            Err(error) => {
+                return Err(match refusal.take() {
+                    Some(untrusted) => Error::UntrustedServer(untrusted),
+                    None => Error::Io(error),
+                });
+            }
+        };
         debug!("TLS handshake complete");
 
         Ok(Self {
@@ -203,22 +223,19 @@ impl TcpWriter {
 // -- TLS configuration ---------------------------------------------
 
 fn build_tls_config(
-    accept_invalid_certs: bool,
+    server_trust: &ServerCertPolicy,
     client_cert_pem: Option<&[u8]>,
     client_key_pem: Option<&[u8]>,
-) -> Result<rustls::ClientConfig> {
-    let builder = rustls::ClientConfig::builder();
+) -> Result<(rustls::ClientConfig, Refusal)> {
+    let provider = server_trust::crypto_provider();
+    let (verifier, refusal) = server_trust::verifier_for(server_trust, &provider)?;
 
-    // Choose root certificate strategy.
-    let builder_with_roots = if accept_invalid_certs {
-        builder
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(InsecureVerifier))
-    } else {
-        let root_store =
-            rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        builder.with_root_certificates(root_store)
-    };
+    // The verifier is the whole certificate decision, public authorities
+    // included, so it replaces the root store rather than sitting beside it.
+    let builder_with_roots = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
+        .dangerous()
+        .with_custom_certificate_verifier(verifier);
 
     // Attach client certificate if provided.
     let config = match (client_cert_pem, client_key_pem) {
@@ -237,47 +254,5 @@ fn build_tls_config(
         _ => builder_with_roots.with_no_client_auth(),
     };
 
-    Ok(config)
-}
-
-/// A TLS certificate verifier that accepts everything.
-/// Required for self-signed Mumble server certificates.
-#[derive(Debug)]
-struct InsecureVerifier;
-
-impl rustls::client::danger::ServerCertVerifier for InsecureVerifier {
-    fn verify_server_cert(
-        &self,
-        _end_entity: &rustls::pki_types::CertificateDer<'_>,
-        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
-        _server_name: &rustls::pki_types::ServerName<'_>,
-        _ocsp_response: &[u8],
-        _now: rustls::pki_types::UnixTime,
-    ) -> std::result::Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-        Ok(rustls::client::danger::ServerCertVerified::assertion())
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        _message: &[u8],
-        _cert: &rustls::pki_types::CertificateDer<'_>,
-        _dss: &rustls::DigitallySignedStruct,
-    ) -> std::result::Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        _message: &[u8],
-        _cert: &rustls::pki_types::CertificateDer<'_>,
-        _dss: &rustls::DigitallySignedStruct,
-    ) -> std::result::Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
-    }
+    Ok((config, refusal))
 }

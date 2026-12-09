@@ -1,5 +1,6 @@
 import { register, unregister, isRegistered } from "@tauri-apps/plugin-global-shortcut";
 import { invoke } from "@tauri-apps/api/core";
+import { GAME_OVERLAY_AVAILABLE } from "../../constants/forkPolicy";
 import { load } from "../../utils/store";
 
 export interface ShortcutBindings {
@@ -50,7 +51,9 @@ export const DEFAULT_SHORTCUTS: ShortcutBindings = {
 const GLOBAL_SHORTCUT_COMMANDS: Partial<Record<keyof ShortcutBindings, string>> = {
   toggleMute: "toggle_mute",
   toggleDeafen: "toggle_deafen",
-  toggleGameOverlay: "game_overlay_toggle",
+  // Left out where the build has no overlay to toggle, so a binding stored by
+  // another build is never registered as an OS-wide hotkey for nothing.
+  ...(GAME_OVERLAY_AVAILABLE ? { toggleGameOverlay: "game_overlay_toggle" } : {}),
 };
 
 /** Shortcut keys that use press-and-release (PTT-style) global registration. */

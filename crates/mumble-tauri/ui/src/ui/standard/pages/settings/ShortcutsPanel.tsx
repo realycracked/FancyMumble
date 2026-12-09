@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { GAME_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import type { ShortcutBindings } from "@core/features/settings/shortcutHelpers";
 import { ShortcutRecorder } from "./SharedControls";
 import UserShortcutsSection from "./UserShortcutsSection";
@@ -57,11 +58,13 @@ export function ShortcutsPanel({ shortcuts, onChangeShortcut, isExpert }: Props)
           value={shortcuts.voicePriority}
           onChange={(v) => onChangeShortcut("voicePriority", v)}
         />
-        <ShortcutRecorder
-          label={t("shortcuts.toggleGameOverlay")}
-          value={shortcuts.toggleGameOverlay}
-          onChange={(v) => onChangeShortcut("toggleGameOverlay", v)}
-        />
+        {GAME_OVERLAY_AVAILABLE && (
+          <ShortcutRecorder
+            label={t("shortcuts.toggleGameOverlay")}
+            value={shortcuts.toggleGameOverlay}
+            onChange={(v) => onChangeShortcut("toggleGameOverlay", v)}
+          />
+        )}
       </ShortcutGroup>
 
       <ShortcutGroup title={t("shortcuts.groupVoiceApp")}>

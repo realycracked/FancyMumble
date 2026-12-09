@@ -114,9 +114,11 @@ pub(crate) fn hydrate_persisted_prefs(app: &tauri::AppHandle, state: &AppState) 
     // Rich Presence has to come up at launch rather than when the settings
     // page is first opened: whoever binds Discord's IPC slot 0 first receives
     // everything, so starting late means losing the race to a Discord client
-    // that started in between.
+    // that started in between. A build that keeps the listener off ignores
+    // the stored preference altogether.
     #[cfg(not(target_os = "android"))]
-    if bool_pref("enableRichPresence").unwrap_or(false) {
+    if crate::constants::RICH_PRESENCE_AVAILABLE && bool_pref("enableRichPresence").unwrap_or(false)
+    {
         start_rich_presence(
             app.clone(),
             bool_pref("richPresenceArtwork").unwrap_or(true),

@@ -488,6 +488,7 @@ impl AppState {
         dest_path: String,
         share: Option<PasswordShare>,
     ) -> Result<u64, String> {
+        super::download_path::validate_download_destination(std::path::Path::new(&dest_path))?;
         let url = match share {
             Some(share) => self.redeem_share(&share).await?,
             None => self.starling_download_url(&key).await?,

@@ -5,12 +5,14 @@ import { useAppStore } from "@core/store";
 import { isAccountSettingsSupported } from "@core/features/settings/accountStore";
 import { isOnboardingSupported } from "@core/features/onboarding/onboardingStore";
 import { isMobile } from "@core/utils/platform";
+import { GAME_OVERLAY_AVAILABLE } from "@core/constants/forkPolicy";
 import { SectionLabel, Stack } from "../primitives";
 import { radius } from "../../tokens";
 import { TAB_ID_ATTR } from "@core/testids";
 
 export type SettingsPageId =
   | "profile"
+  | "group"
   | "account"
   | "voice"
   | "personalize"
@@ -45,6 +47,7 @@ export type NavLabelKey =
       | "plugins"
       | "advanced"}`
   | "nebulaSettings:nav.overlay"
+  | "nebulaSettings:nav.group"
   | "nebulaSettings:nav.localization"
   | "nebulaSettings:nav.channelsRoles";
 
@@ -87,6 +90,9 @@ export interface SettingsNavContext {
  */
 export const SETTINGS_NAV: readonly NavEntry[] = [
   { id: "profile", labelKey: "settings:tabs.profile" },
+  // « Groupe »: the friends' server, hosted by whoever launches the app.
+  // Desktop only, like hosting itself (a phone does not host).
+  { id: "group", labelKey: "nebulaSettings:nav.group", available: (context) => context.desktop },
   { id: "account", labelKey: "settings:tabs.account", available: (context) => context.accountSupported },
   { id: "voice", labelKey: "settings:tabs.voice" },
   { id: "personalize", labelKey: "settings:tabs.personalize" },
@@ -97,7 +103,12 @@ export const SETTINGS_NAV: readonly NavEntry[] = [
   { id: "localization", labelKey: "nebulaSettings:nav.localization" },
   { id: "shortcuts", labelKey: "settings:tabs.shortcuts", available: (context) => context.desktop },
   // Desktop-only, and Nebula names it itself - Standard has no such page.
-  { id: "overlay", labelKey: "nebulaSettings:nav.overlay", available: (context) => context.desktop },
+  // Never offered by a build that keeps the overlay off (see `forkPolicy.ts`).
+  {
+    id: "overlay",
+    labelKey: "nebulaSettings:nav.overlay",
+    available: (context) => GAME_OVERLAY_AVAILABLE && context.desktop,
+  },
   { id: "identities", labelKey: "settings:tabs.identities" },
   {
     id: "channels-roles",

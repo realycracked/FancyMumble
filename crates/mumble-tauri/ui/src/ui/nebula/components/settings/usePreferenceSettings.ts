@@ -47,7 +47,7 @@ const PAGE_DEFAULTS = {
   streamerMode: false,
   enableRichPresence: false,
   richPresenceArtwork: true,
-  autoReconnect: false,
+  autoReconnect: true,
   autoUpdateOnStartup: false,
   betaUpdates: false,
   persistDms: false,

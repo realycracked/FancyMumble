@@ -36,6 +36,7 @@ export const NOTIFICATION_EVENT_KEYS: readonly NotificationEvent[] = [
   "streamStart",
   "voiceActivity",
   "selfMuted",
+  "selfDeafened",
 ];
 
 /**
@@ -66,6 +67,9 @@ export const DEFAULT_NOTIFICATION_SOUNDS: NotificationSoundSettings = {
     streamStart: { enabled: true, sound: "univ-051", volume: 0.5 },
     voiceActivity: { enabled: false, sound: "none", volume: 0.3 },
     selfMuted: { enabled: true, sound: "univ-057", volume: 0.4 },
+    // A different sound from the mute cue, so the two can be told apart
+    // without looking: deafening is the one that also cuts what you hear.
+    selfDeafened: { enabled: true, sound: "univ-051", volume: 0.4 },
   },
 };
 

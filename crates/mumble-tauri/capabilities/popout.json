@@ -6,7 +6,6 @@
     "core:default",
     "core:window:allow-close",
     "core:window:allow-start-dragging",
-    "core:window:allow-set-always-on-top",
     "core:window:allow-set-size",
     "store:default"
   ]

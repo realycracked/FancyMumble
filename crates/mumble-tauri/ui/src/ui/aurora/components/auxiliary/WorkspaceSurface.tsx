@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { liveDocKey, useAppStore } from "@core/store";
+import { RICH_PRESENCE_AVAILABLE } from "@core/constants/forkPolicy";
 import { useLiveDocSidebarStore } from "@core/features/chat/livedoc/sidebarStore";
 import type { LiveDocDocLink, LiveDocFolder } from "@core/types";
 import { Button, ModalSurface, TextField } from "../primitives";
@@ -11,6 +12,12 @@ const RichPresencePanel = lazy(() => import("@ui/standard/components/chat/presen
 const LiveDocPanel = lazy(() => import("@ui/standard/components/chat/livedoc/LiveDocPanel"));
 
 type WorkspaceTab = "documents" | "downloads" | "calendar" | "activity";
+
+/** The tabs on offer. "activity" lists Discord rich presence, so a build that
+ *  keeps the listener off has nothing to put there. */
+const WORKSPACE_TABS: readonly WorkspaceTab[] = RICH_PRESENCE_AVAILABLE
+  ? ["documents", "downloads", "calendar", "activity"]
+  : ["documents", "downloads", "calendar"];
 
 function collectDocuments(folder: LiveDocFolder): LiveDocDocLink[] {
   return [...folder.docs, ...folder.folders.flatMap(collectDocuments)];
@@ -90,7 +97,7 @@ export default function WorkspaceSurface({
     >
       <div className={styles.layout}>
         <nav>
-          {(["documents", "downloads", "calendar", "activity"] as WorkspaceTab[]).map((item) => (
+          {WORKSPACE_TABS.map((item) => (
             <Button
               key={item}
               variant="bare"
@@ -105,7 +112,7 @@ export default function WorkspaceSurface({
           {status && <p className={styles.status}>{status}</p>}
           <Suspense fallback={<div className={styles.loading}>Loading workspace…</div>}>
             {tab === "downloads" && <DownloadsPanel />}
-            {tab === "activity" && <RichPresencePanel />}
+            {RICH_PRESENCE_AVAILABLE && tab === "activity" && <RichPresencePanel />}
             {tab === "calendar" && <CalendarPanel />}
             {tab === "documents" &&
               (activeDoc ? (
